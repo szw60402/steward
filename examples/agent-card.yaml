@@ -1,0 +1,121 @@
+# Example Agent Cards
+#
+# A profile is a persistent specialist. Steward uses these cards to filter and rank
+# candidates for a ticket. This file is illustrative; replace paths and commands
+# with the ones on your machine.
+
+version: 1
+
+profiles:
+  - id: claude-code
+    display_name: Claude Code
+    description: Deep reasoning, multi-file edits, code review, refactors.
+    kind: cli
+    command: claude
+    workspace: C:/work
+    skills:
+      - code-review
+      - refactor
+      - multi-file-edit
+      - test-writing
+      - architecture
+      - research
+    modalities: [text, image, file]
+    permissions:
+      filesystem: workspace
+      shell: approval
+      network: ask
+      external_send: ask
+    cost_tier: subscription
+    concurrency: 1
+    health:
+      command: claude --version
+      timeout_seconds: 10
+
+  - id: codex
+    display_name: OpenAI Codex
+    description: Fast implementation, focused fixes, sandboxed code execution.
+    kind: cli
+    command: codex
+    workspace: C:/work
+    skills:
+      - implement
+      - fix
+      - test-writing
+      - refactor
+    modalities: [text, image, file]
+    permissions:
+      filesystem: workspace
+      shell: sandbox
+      network: ask
+    cost_tier: subscription
+    concurrency: 1
+    health:
+      command: codex --version
+      timeout_seconds: 10
+
+  - id: gemini
+    display_name: Gemini CLI
+    description: Large-context repository analysis and web research.
+    kind: cli
+    command: gemini
+    workspace: C:/work
+    skills:
+      - repo-analysis
+      - web-research
+      - long-context
+      - documentation
+    modalities: [text, image, file]
+    permissions:
+      filesystem: workspace
+      shell: ask
+      network: allow
+    cost_tier: low
+    concurrency: 2
+    health:
+      command: gemini --version
+      timeout_seconds: 10
+
+  - id: dsh
+    display_name: DeepSeek Harness
+    description: Plugin-based agent runtime with long-running goals and trajectories.
+    kind: cli
+    command: dsh
+    workspace: C:/work
+    skills:
+      - long-running-task
+      - workflow
+      - code
+      - research
+    modalities: [text, file]
+    permissions:
+      filesystem: workspace
+      shell: ask
+      network: ask
+    cost_tier: low
+    concurrency: 1
+    health:
+      command: dsh --version
+      timeout_seconds: 10
+
+  - id: reviewer
+    display_name: Independent Reviewer
+    description: Verifies a worker's result against the ticket's acceptance criteria.
+    kind: cli
+    command: claude
+    workspace: C:/work
+    skills:
+      - verify
+      - review
+      - security-review
+    modalities: [text, file]
+    permissions:
+      filesystem: read-only
+      shell: deny
+      network: deny
+      external_send: deny
+    cost_tier: subscription
+    concurrency: 1
+    health:
+      command: claude --version
+      timeout_seconds: 10

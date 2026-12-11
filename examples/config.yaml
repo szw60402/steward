@@ -1,0 +1,84 @@
+# Example Steward configuration
+#
+# This is a design-stage example. Do not put real tokens in this file.
+# Use environment variables or a secret store for credentials.
+
+dispatcher:
+  db: .steward/steward.db
+  profiles_file: examples/agent-card.yaml
+
+  # Start in observe mode: record what Steward would do, execute nothing.
+  # Move to "auto" only after reviewing the would_accept trail.
+  mode: observe
+
+  default_profile: claude-code
+  max_clarifying_questions: 3
+
+  budget_defaults:
+    max_tokens: 150000
+    max_wall_minutes: 30
+    max_retries: 2
+    max_concurrent_tickets: 2
+    max_cost_usd: 2.00
+
+  approval:
+    # Actions that always require a human decision.
+    require_for:
+      - external_send
+      - purchase
+      - delete
+      - production_change
+      - merge
+
+channels:
+  wechat:
+    adapter: cc-connect
+    project: personal
+    # The cc-connect project already owns the WeChat credentials.
+    # Steward only needs the Bridge API or the CLI send command.
+    bridge_url: http://127.0.0.1:9810
+    reply_style: short
+
+  feishu:
+    adapter: cc-connect
+    project: personal
+    # Prefer cards for tickets and approvals; fall back to text.
+    render: auto
+
+  wecom:
+    adapter: cc-connect
+    project: work
+    render: auto
+
+  dingtalk:
+    adapter: cc-connect
+    project: work
+    render: auto
+
+  qq:
+    adapter: cc-connect
+    project: community
+    reply_style: plain
+
+routing:
+  # Deterministic filters run before the semantic model.
+  filters:
+    require_healthy_profile: true
+    require_modality_match: true
+    respect_permissions: true
+    respect_budget: true
+
+  # Semantic routing is a ranking, not an absolute decision.
+  ranking:
+    model: cheap-classifier
+    top_k: 3
+    fallback: ask_user
+
+supervision:
+  heartbeat_seconds: 30
+  silence_until_done: true
+  escalate_after_failures: 3
+  reviewer_profile: reviewer
+  acceptance:
+    run_commands: true
+    require_reviewer: false
