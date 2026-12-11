@@ -1,6 +1,9 @@
 # Prior art and what to borrow
 
 > Research snapshot: 2026-12-11. Links and capabilities change; verify before relying on them.
+>
+> This is the polished summary. The living notebook, including raw notes and open questions, is
+> [../research/prior-art.md](../research/prior-art.md).
 
 Steward is not the first project in this space. The goal is to combine the right pieces, not to
 reinvent them. This document records what exists and what is worth borrowing.

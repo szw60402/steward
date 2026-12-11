@@ -147,7 +147,18 @@ docs/
 examples/
   agent-card.yaml       Example capability registry
   config.yaml           Example dispatcher configuration
+research/
+  README.md             Living research notebook (temporary)
+  requirements.md       Candidate requirements and user stories
+  pain-points.md        Things that hurt; workarounds; possible fixes
+  ideas.md              Small product ideas
+  prior-art.md          Similar projects, highlights, and lessons
+  decisions.md          Decisions and reasoning
+  sources.md            Links and references
 ```
+
+The `research/` folder is a scratchpad. It should shrink as items are promoted into `docs/` or
+code. See [research/README.md](research/README.md).
 
 ## Design principles
 
