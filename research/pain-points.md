@@ -27,6 +27,14 @@ possible fix. Keep the raw pain; the fix can be wrong.
 | P20 | Windows and proxy quirks | Git/HTTP/CLI tools fail behind a local proxy | Manually unset proxy | Detect proxy failures; provide a direct-connect fallback; document it | seed |
 | P21 | The router becomes a chatbot | The user keeps talking to the router instead of dispatching | Ignore | Bound the clarification loop; after N turns, create a ticket or ask a human | seed |
 | P22 | Two tickets want the same workspace | Concurrent edits collide | Serialize manually | Per-profile lock, worktree per ticket, or queue | seed |
+| P23 | Replies are slow | Every request, even a yes/no, sits behind a long tool loop in one session | User waits / retries | Front desk answers lightweight turns instantly; heavy work is delegated to a detached worker | observed 2026-12-16 |
+| P24 | One thunderous final reply | Progress is buffered, then dumped at the end | Long messages | Short progress messages per completed step; worker pushes concise completion summary | observed 2026-12-16 |
+| P25 | Auto-compact fires too late for third-party providers | 1M-token trigger, but gateway rejects requests over 16 MB body bytes (screenshots/PDF/tool dumps) | Manually shrink the session file | Lower auto-compact window; thin front desk; offload big reads to workers; durable state outside context | observed 2026-12-16 |
+| P26 | Idle session reset loses continuity | 30-minute reset was a workaround for context bloat | Re-explain context | Remove idle reset; explicit session reuse via resume/fork; compaction + ledger | observed 2026-12-16 |
+| P27 | Resumed old windows are bloated or stale | Reusing a 60 MB transcript re-uploads everything | Start over | List sessions with size/mtime; default new worker; fork when branching | design 2026-12-16 |
+| P28 | Parallel workers overwrite each other's files | Two child tickets in the same folder | Manual coordination | Per-workspace lock by default; `--parallel` only for disjoint file sets | design 2026-12-16 |
+| P29 | Worker finishes while the bridge is briefly down | Push notification fails silently | Ask the user to resend | Ticket + run log are the source of truth; `show <ticket>` always retrieves the result | design 2026-12-16 |
+| P30 | Delegation cost is not visible | Multi-agent fan-out multiplies tokens (~4× single agent; ~15× chat for the research pattern) | Surprise bill | Record `total_cost_usd` per ticket; delegate only heavy/independent work; keep front desk cheap | design 2026-12-16 |
 
 ## Notes
 

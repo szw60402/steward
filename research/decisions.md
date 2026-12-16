@@ -119,6 +119,70 @@ remember. The Chinese subtitle is "智能体总管".
 - Whether to expose Steward itself as an MCP server.
 - How to evaluate routing quality without a labeled dataset.
 
+## D11 — Front desk and workers are two different roles
+
+**Date:** 2026-12-16
+**Status:** accepted
+
+The chat-facing Steward session is a **front desk**: it answers lightweight turns immediately
+(1–3 sentences) and delegates anything heavy (≥2 steps, >30 s, big reads, edits, searches) to a
+background worker. It never blocks on heavy work and never dumps a giant final reply.
+
+**Consequence:** the front desk window stays thin; its context grows slowly. Slow replies and
+"thunderous final message" become protocol violations rather than tuning problems.
+
+## D12 — Workers run detached and push results
+
+**Date:** 2026-12-16
+**Status:** accepted
+
+A dispatched ticket is executed by a detached worker process (`queued` → `running` →
+`completed`/`failed`). Completion is delivered to the chat as a short push message; the full
+result and log stay on the ticket. The front desk does not poll or wait.
+
+**Consequence:** the ledger must be safe for concurrent writers (lock file + atomic rename), and
+push delivery must be best-effort because the ticket remains the source of truth.
+
+## D13 — Reuse past windows explicitly, default to fresh workers
+
+**Date:** 2026-12-16
+**Status:** accepted
+
+A worker can start fresh, resume a past session (`--resume <id>`), or fork it
+(`--resume <id> --fork-session`). Past windows come from the cc-connect session index and Claude
+Code's per-project transcripts. Default is a new worker with a compact Task Brief; resume is for
+true continuations, fork for branching without mutating the original.
+
+**Consequence:** old, large windows are not resumed casually — they reintroduce bloat/latency and
+can breach third-party request-body limits before compaction runs. A session listing command is
+part of the runtime so the choice is based on real metadata (size, mtime, message count).
+
+## D14 — Rely on auto-compact, drop the 30-minute idle reset, but lower the window
+
+**Date:** 2026-12-16
+**Status:** accepted
+
+Claude Code compacts automatically (default on), so the 30-minute idle session reset is disabled
+(`reset_on_idle_mins = 0`) and continuity is kept. However auto-compact is token-based and can
+fire too late: a real session hit DashScope's 16 MB request-body limit long before the ~1M token
+trigger. So the compaction window is lowered (400K tokens), durable state lives in tickets/files,
+and the front desk never accumulates big outputs.
+
+**Consequence:** long-lived sessions stay usable, but the system must not treat compaction as a
+memory guarantee. Recovery is "read the ticket/files", not "hope the summary kept it".
+
+## D15 — Parent/child tickets for big projects, workspace lock by default
+
+**Date:** 2026-12-16
+**Status:** accepted
+
+Large projects are split into child tickets (`parent` field) executed by multiple workers.
+Parallel workers are only safe when they do not write the same files: the runtime takes a
+per-workspace lock by default and requires an explicit `--parallel` override.
+
+**Consequence:** tightly coupled work stays in one worker; parallel fan-out is reserved for
+independent subtasks (the case where orchestrator-worker actually wins).
+
 ## Superseded
 
 None yet.

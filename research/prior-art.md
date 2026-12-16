@@ -186,3 +186,43 @@ practical approval UX.
 
 Steward's opening is the combination: cross-vendor, capability-based, ticket-centric, and usable
 from ordinary chat apps.
+
+## 2026-12-16 research round: orchestrator-worker + native session primitives
+
+**Anthropic's multi-agent research system (orchestrator + parallel workers)**
+
+- A lead agent decomposes a task, spawns workers with *fresh* context windows, and synthesizes
+  distilled results.
+- Reported +90.2% over a single-agent baseline on its internal research eval; ~15× chat tokens,
+  ~4× a single agent. Token usage alone explained ~80% of variance.
+- Wins on breadth-first, independent subtasks; loses on tightly coupled work (coding, single
+  proof). Failure modes: vague delegation, orchestrator drift, duplicated work, worker prompt
+  injection surface.
+- Lesson for Steward: the compression is the point — workers must return short structured
+  results; the front desk should never inherit intermediate tool output.
+
+**Claude Code native session primitives (v2.1.251, verified locally)**
+
+- `claude -p --output-format json` returns `session_id`, `result`, `total_cost_usd`,
+  `is_error`, usage and `contextWindow`; the session id can be stored on the ticket.
+- `--resume <id>` continues a past session; `--fork-session` branches it with a new id;
+  `--session-id <uuid>` pins a new session id.
+- `claude --bg` / `claude agents --json` / `claude attach|logs|stop|rm` expose native background
+  sessions; agent view can fork a conversation into a background copy (`/fork`).
+- Auto-compaction: `autoCompactEnabled` (default true), `autoCompactWindow` /
+  `--autocompact` / `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (100K–1M tokens). On 2.1.251 the default
+  trigger sits near the model's context limit (~967K tokens on a 1M model). Issue #75335 asks
+  for a user-configurable percentage because quality degrades well before the window is full.
+- Known bugs exist around background-agent resume races (#70170, #84270), so Steward does not
+  depend on `--bg` for its worker lifecycle; it runs its own detached `claude -p` and records
+  session ids on tickets.
+
+**Byte limits vs token limits**
+
+- Alibaba DashScope (used by this reference deployment) rejects request bodies over 16 MB
+  (`400 Exceeded limit on max bytes to request body : 16777216`). A session with 25 screenshots,
+  PDF chunks, and long tool dumps reached that limit while its token count was still far below
+  the compaction trigger. Byte-heavy content (images/PDF/tool output) makes token-based
+  compaction insufficient as a sole safeguard.
+- Sources: Anthropic "How we built our multi-agent research system" (2025-06); Claude Code
+  docs (sessions, agent view, model configuration); Claude Code issues #75335, #70170, #75037.

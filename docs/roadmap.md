@@ -22,13 +22,23 @@ does one thing with a clear audit trail is more valuable than a demo that touche
 **Goal:** a working local loop from one chat channel to one of several agents, with a durable
 ticket and a manual dispatch command.
 
-- [ ] Channel adapter: reuse cc-connect for WeChat + Feishu (or one of them).
-- [ ] Static Agent Cards for 3–4 local agents.
-- [ ] SQLite ticket ledger.
-- [ ] `/dispatch <profile> <request>` command.
-- [ ] Text-only reply rendering.
-- [ ] Basic ticket status: open, running, done, failed.
+- [x] Channel adapter: reuse cc-connect for WeChat + Feishu (or one of them).
+- [x] Static Agent Cards for 3–4 local agents.
+- [~] SQLite ticket ledger — reference runtime uses a locked JSON ledger for now.
+- [x] `/dispatch <profile> <request>` command.
+- [x] Text-only reply rendering.
+- [x] Basic ticket status: open, running, done, failed.
 - [ ] A kill switch.
+
+**2026-12-16 reference runtime additions (v0.2):**
+
+- [x] Front desk / worker split: instant front-desk replies, detached background workers.
+- [x] Completion push via the chat bridge; full result kept on the ticket.
+- [x] Session reuse: list past windows; `--resume`, `--fork-session`, and per-ticket
+  `session_id`/cost capture (`--output-format json`).
+- [x] Parent/child tickets + per-workspace lock (`--parallel` override).
+- [x] Idle session reset removed in favour of auto-compact + a lower compaction window;
+  documented the byte-limit pitfall in [frontdesk-worker.md](frontdesk-worker.md).
 
 **Not in scope:** automatic routing, prompt compilation, proactive work, groups, multimodal input.
 

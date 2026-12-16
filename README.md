@@ -5,8 +5,11 @@
 Steward turns a vague chat message into a scoped task, routes it to the right agent or profile,
 supervises the run, and reports back — without making you choose the tool.
 
-> **Status: early design.** This repository currently contains the architecture, platform research,
-> and configuration examples. The runtime is not implemented yet. See [ROADMAP](docs/roadmap.md).
+> **Status: early design + local reference runtime.** This repository holds the architecture,
+> platform research, and configuration examples. A local single-user reference runtime
+> (`steward` 0.2.0, Node.js) is running privately; it is not yet published here.
+> See [ROADMAP](docs/roadmap.md) and the v0.2 runtime model in
+> [docs/frontdesk-worker.md](docs/frontdesk-worker.md).
 
 ---
 
@@ -98,6 +101,20 @@ single most important design decision in Steward.
 
 See [docs/architecture.md](docs/architecture.md) for the detailed design.
 
+### Runtime model v0.2 — fast front desk + async workers
+
+The chat-facing session is a **front desk**: it replies to lightweight turns immediately and
+delegates anything heavy to a **background worker** (`claude -p`, own context window, own
+session id). Workers can be new, can resume a past conversation (`--resume`), or fork it
+(`--fork-session`); large projects fan out into child tickets. Results are written to the
+ticket ledger and pushed back as one short message — the front desk never blocks and never ends
+with a single giant reply.
+
+Auto-compaction replaces scheduled idle session resets, **but** compaction is token-based:
+third-party gateways can impose byte-based request-body limits (e.g. 16 MB) that trigger first.
+The model therefore lowers the compaction window and keeps durable state in tickets/files.
+See [docs/frontdesk-worker.md](docs/frontdesk-worker.md).
+
 ## What makes Steward different
 
 - **Not another chat bridge.** cc-connect and OpenClaw already move messages well. Steward decides
@@ -141,6 +158,7 @@ Agent profiles are described by an **Agent Card**. See
 ```text
 docs/
   architecture.md       Detailed system design
+  frontdesk-worker.md   v0.2 runtime model: front desk + async workers, pitfalls
   platform-matrix.md    Channel modalities, permissions, and limits
   research.md           Prior art and what to borrow
   roadmap.md            Milestones and MVP scope
@@ -219,4 +237,9 @@ MIT. See [LICENSE](LICENSE).
 - **工单账本**：SQLite 持久化，支持重试、恢复、审计和回放。
 - **硬预算**：token、时长、重试、并发、金额都有上限。
 
-当前仓库处于早期设计阶段，运行时尚未实现。路线图见 [docs/roadmap.md](docs/roadmap.md)。
+当前仓库记录架构与调研；另有一个本地单用户的参考运行时（steward 0.2.0，Node.js）在私有环境运行。
+v0.2 运行时模型：**前台管家秒回 + 后台 worker 异步执行**——管家只处理轻量对话，重活派给
+独立上下文的 worker（可新开、`--resume` 复用旧窗口、`--fork-session` 分叉），结果写进工单账本并推送
+一条短消息。用 Claude Code 自动压缩替代 30 分钟空闲重置，但注意自动压缩按 token 触发，第三方网关
+可能有字节级请求体上限（如 16 MB），所以同时调低压缩窗口并把状态落在工单/文件里。
+详见 [docs/frontdesk-worker.md](docs/frontdesk-worker.md)。
