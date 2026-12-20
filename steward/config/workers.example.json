@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "_note": "worker 表设计草案/示例（只读模板，运行时不要直接照抄本文件覆盖 workers.json）。运行期真实数据写入 steward/data/workers.json，不提交到仓库。字段说明见 docs/steward-product-design-v2.md 第 2 节。注意：下面 claude_session_id 全是 00000000-... 占位 UUID，不能用于 dispatch --session；真实值由 bootstrap 扫描本机会话生成。context.health 为 unverified 表示尚未对磁盘上的锚点会话做过 stat 检查。",
+  "updated_at": "2026-12-16T23:40:00+08:00",
+  "workers": [
+    {
+      "id": "w-wechat-bridge",
+      "name": "微信桥维护",
+      "slug": "wechat-bridge",
+      "status": "candidate",
+      "domain": "wechat-bridge",
+      "domain_path": ["工程", "Steward 本仓库"],
+      "role": "负责 cc-connect 通道脚本、Steward 管家本体与微信交互协议的维护",
+      "responsibilities": [
+        "Steward CLI 与工单账本的改动",
+        "cc-connect 通道与推送配置",
+        "工作区/执行器注册表维护"
+      ],
+      "out_of_scope": [
+        "Obsidian 笔记内容写作",
+        "与课程复习相关的任务"
+      ],
+      "workspace": "wechat-bridge",
+      "agent": "claude-code",
+      "capabilities": ["code", "shell", "files", "docs", "notes"],
+      "keywords": ["steward", "管家", "派活", "工单", "微信", "cc-connect"],
+      "context": {
+        "mode": "fork",
+        "claude_session_id": "00000000-0000-0000-0000-000000000000",
+        "source": "cc-connect",
+        "source_ref": "s17",
+        "label": "s17 · 工作区与会话框",
+        "size_mb": 0.11,
+        "health": "unverified",
+        "checked_at": null,
+        "token_estimate": 11000,
+        "summary": "用户讨论了工作区与会话框的区别，确认工作区指项目目录，会话窗口是可复用的历史对话。",
+        "summary_updated_at": "2026-12-16T23:40:00+08:00",
+        "latest_session_id": null,
+        "last_used_at": null
+      },
+      "session_policy": {
+        "default_mode": "fork",
+        "max_resume_mb": 8,
+        "max_age_days": 14,
+        "fallback": "new-with-digest"
+      },
+      "stats": {
+        "tickets_total": 0,
+        "tickets_completed": 0,
+        "last_ticket_id": null,
+        "cost_usd_total": 0,
+        "last_cost_usd": null
+      },
+      "created_from": "bootstrap:2026-12-16",
+      "created_at": "2026-12-16T23:40:00+08:00",
+      "updated_at": "2026-12-16T23:40:00+08:00",
+      "notes": []
+    },
+    {
+      "id": "w-ai-exam-pdf",
+      "name": "人工智能课程 PDF",
+      "slug": "ai-exam-pdf",
+      "status": "candidate",
+      "domain": "ai-exam",
+      "domain_path": ["学习", "人工智能课程"],
+      "role": "负责人工智能课程的复习资料整理与 PDF 产出",
+      "responsibilities": [
+        "习题练习 PDF 的整理与修订",
+        "抄写大全 PDF 的生成与校对",
+        "复习提纲与课程笔记"
+      ],
+      "out_of_scope": [
+        "与课程无关的仓库改动"
+      ],
+      "workspace": "ai-exam",
+      "agent": "claude-code",
+      "capabilities": ["docs", "research", "notes"],
+      "keywords": ["人工智能", "习题", "复习", "PDF", "抄写", "强化学习"],
+      "context": {
+        "mode": "new-with-digest",
+        "claude_session_id": "00000000-0000-0000-0000-000000000001",
+        "source": "claude-code",
+        "source_ref": null,
+        "label": "子任务A：习题练习 PDF",
+        "size_mb": 23.66,
+        "health": "unverified",
+        "checked_at": null,
+        "token_estimate": 2366000,
+        "summary": "梳理人工智能课程 PPT 与实验资料，产出习题练习 PDF 和抄写大全 PDF；修订版保留重点未划线内容。",
+        "summary_updated_at": "2026-12-16T23:40:00+08:00",
+        "latest_session_id": null,
+        "last_used_at": null
+      },
+      "session_policy": {
+        "default_mode": "new-with-digest",
+        "max_resume_mb": 8,
+        "max_age_days": 14,
+        "fallback": "new-with-digest"
+      },
+      "stats": {
+        "tickets_total": 0,
+        "tickets_completed": 0,
+        "last_ticket_id": null,
+        "cost_usd_total": 0,
+        "last_cost_usd": null
+      },
+      "created_from": "bootstrap:2026-12-16",
+      "created_at": "2026-12-16T23:40:00+08:00",
+      "updated_at": "2026-12-16T23:40:00+08:00",
+      "notes": []
+    }
+  ]
+}

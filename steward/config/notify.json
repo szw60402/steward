@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "enabled": true,
+  "max_chars": 700,
+  "notes": "后台 worker 完成后通过 cc-connect send 推送结果；run_js 留空时自动找 %APPDATA%/npm/node_modules/cc-connect/run.js。"
+}

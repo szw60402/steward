@@ -5,9 +5,9 @@
 Steward turns a vague chat message into a scoped task, routes it to the right agent or profile,
 supervises the run, and reports back — without making you choose the tool.
 
-> **Status: early design + local reference runtime.** This repository holds the architecture,
-> platform research, and configuration examples. A local single-user reference runtime
-> (`steward` 0.2.0, Node.js) is running privately; it is not yet published here.
+> **Status: v0.2 runtime published.** This repository holds the architecture,
+> platform research, configuration examples, and the v0.2 single-user reference runtime
+> (`steward` 0.2.0, Node.js, see `steward/`). Chinese docs: `README.zh-CN.md`.
 > See [ROADMAP](docs/roadmap.md) and the v0.2 runtime model in
 > [docs/frontdesk-worker.md](docs/frontdesk-worker.md).
 

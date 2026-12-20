@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "workspaces": [
+    {
+      "id": "wechat-bridge",
+      "name": "微信桥 / Steward 本仓库",
+      "path": "C:\\Users\\19237\\wechat-bridge",
+      "description": "cc-connect 通道脚本、Steward 管家本体、微信交互协议。",
+      "keywords": [
+        "steward",
+        "管家",
+        "派活",
+        "工单",
+        "微信",
+        "飞书",
+        "cc-connect",
+        "bridge",
+        "路由",
+        "调度",
+        "小管家"
+      ],
+      "capabilities": ["code", "shell", "files", "docs", "notes", "general"],
+      "preferred_agents": ["claude-code"],
+      "allow_write": true
+    },
+    {
+      "id": "cc-connect-source",
+      "name": "cc-connect fork 源码",
+      "path": "C:\\Users\\19237\\Projects\\cc-connect-source",
+      "description": "cc-connect 的 Go 源码 fork，含微信短进度、并行消息、自然语言中断等本地补丁。",
+      "keywords": [
+        "cc-connect",
+        "源码",
+        "golang",
+        "go",
+        "补丁",
+        "fork",
+        "微信进度",
+        "并行消息",
+        "中断",
+        "升级",
+        "rebase",
+        "编译"
+      ],
+      "capabilities": ["code", "shell", "debug"],
+      "preferred_agents": ["claude-code"],
+      "allow_write": true
+    },
+    {
+      "id": "obsidian-vault",
+      "name": "Obsidian 第二大脑",
+      "path": "C:\\Users\\19237\\Documents\\Obsidian Vault",
+      "description": "笔记、蓝图、踩坑、项目记忆。写入前先读 memory-index，避免重复。",
+      "keywords": [
+        "笔记",
+        "记忆",
+        "obsidian",
+        "vault",
+        "存进",
+        "记下来",
+        "蓝图",
+        "文档",
+        "总结",
+        "wiki",
+        "踩坑"
+      ],
+      "capabilities": ["notes", "docs", "research"],
+      "preferred_agents": ["claude-code"],
+      "allow_write": true
+    },
+    {
+      "id": "sandbox",
+      "name": "Steward 沙箱",
+      "path": "C:\\Users\\19237\\wechat-bridge\\steward\\sandbox",
+      "description": "安全试跑目录，仅在显式指定 --workspace sandbox 时使用。",
+      "keywords": [],
+      "capabilities": ["general"],
+      "preferred_agents": ["claude-code"],
+      "allow_write": true
+    },
+    {
+      "id": "python-exp",
+      "name": "Python 程序设计实验",
+      "path": "C:\\Users\\19237\\Desktop\\Python实验",
+      "description": "Python 程序设计课程实验资料、报告和程序（桌面\\Python实验）。",
+      "keywords": ["python", "Python", "实验报告", "文件", "数据分析", "森林树种", "面向对象"],
+      "capabilities": ["code", "files", "docs", "general"],
+      "preferred_agents": ["claude-code"],
+      "allow_write": true
+    },
+    {
+      "id": "ai-exam",
+      "name": "人工智能课程复习",
+      "path": "C:\\Users\\19237\\Desktop\\人工智能",
+      "description": "人工智能原理及应用课程资料（PPT、实验 PDF、目录与习题照片、群聊记录），产出的复习 PDF 也放这里。",
+      "keywords": ["人工智能", "习题", "考试", "复习", "A4", "抄写", "强化学习", "神经网络", "机器学习"],
+      "capabilities": ["docs", "research", "notes", "general"],
+      "preferred_agents": ["claude-code"],
+      "allow_write": true
+    }
+  ]
+}

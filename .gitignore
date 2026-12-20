@@ -8,6 +8,10 @@ secrets.yaml
 
 # Steward runtime data
 .steward/
+steward/data/
+.cc-connect/
+.claude/
+_archive/
 *.db
 *.db-journal
 *.sqlite

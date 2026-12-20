@@ -1,0 +1,12 @@
+{
+  "name": "steward",
+  "version": "0.1.0",
+  "description": "最小可用派活管家：把一句话路由到合适的项目与 harness，建工单、可执行、可查询。",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "status": "node steward/steward.mjs status",
+    "serve": "node steward/steward.mjs serve",
+    "tickets": "node steward/steward.mjs tickets"
+  }
+}
