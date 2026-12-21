@@ -1,28 +1,26 @@
-# Inbox
+# 收件箱
 
-Raw capture. Move items to the right file when they grow.
+随手记。条目长大之后，搬到对应的文件里。
 
 ## 2026-12-11
 
-- First runtime language: TypeScript or Go? cc-connect is Go; OpenClaw is TypeScript. Reusing a
-  gateway may decide this.
-- Should Steward sit on top of cc-connect via its Bridge API, or implement a custom agent adapter?
-- What is the minimum Agent Card schema that is still useful? Skills, modalities, permissions,
-  cost tier, concurrency, health.
-- Can we estimate cost before dispatch? Maybe a small model plus historical ticket data.
-- How do we represent "this agent is authenticated but out of quota" in the registry?
-- Do we need a separate reviewer agent, or can acceptance be a script?
-- What is the smallest useful UI? Chat-only, plus a local web panel for tickets.
-- Should the first version support one channel only (Feishu or WeChat) to reduce variables?
-- How do we test routing quality without labeling hundreds of tasks?
-- Is "profile" the right word? Maybe "specialist" or "agent card" is clearer.
-- Could the ticket ledger be an append-only JSONL file before SQLite? Simpler, but harder to query.
-- What happens when two tickets want the same workspace? Queue, worktree, or reject?
-- How do we handle a user changing the request mid-run? New ticket or append to the mandate?
-- Should the dispatcher ever speak in the group without being addressed? Default: no.
-- Do we need an explicit "human handoff" state, or is `blocked` enough?
-- What is the kill switch's scope: one ticket, one profile, or everything?
-- How do we avoid the router becoming a second chatbot that the user talks to endlessly?
-- Is there a place for a local small model (Ollama) for triage and classification?
-- Should Steward expose its own MCP server so other agents can dispatch work to it?
-- Could the "capability gap" suggestion be a GitHub issue template?
+- 第一版运行时用什么语言：TypeScript 还是 Go？cc-connect 是 Go 写的，OpenClaw 是 TypeScript。打算复用哪个网关，可能就定了这件事。
+- Steward 应该通过 cc-connect 的 Bridge API 接在它上面，还是自己写一个智能体适配器？
+- Agent Card 的 schema 最小要包含哪些东西才够用？技能、输入形式、权限、成本档位、并发、健康检查。
+- 能不能在派发之前预估花费？也许一个小模型加历史工单数据就行。
+- 「这个智能体已经登录了，但配额用完了」在注册表里该怎么表示？
+- 到底需不需要单独的审阅智能体，还是验收写个脚本就够了？
+- 最小可用的界面是什么？纯聊天，外加一个看工单的本地网页面板。
+- 第一版要不要只接一个渠道（飞书或微信）来减少变量？
+- 没有几百条标注任务，怎么测路由质量？
+- 「profile」这个词合适吗？也许「specialist」或者「agent card」更清楚。
+- 工单账本在 SQLite 之前，能不能先用只追加的 JSONL 文件？更简单，但查询更难。
+- 两张工单想用同一个工作区怎么办？排队、开 worktree，还是直接拒绝？
+- 用户跑到一半改了需求怎么处理？新建工单，还是追加到授权凭据里？
+- 调度器没人叫它的时候，应不应该在群里说话？默认：不。
+- 需要单独的「人工接管」状态吗，还是 `blocked` 就够了？
+- 急停开关的范围是什么：一张工单、一个角色，还是全部？
+- 怎么防止路由器变成第二个聊天机器人，让用户跟它没完没了地聊下去？
+- 本地小模型（Ollama）放在分诊和分类这一层有没有位置？
+- Steward 要不要自己暴露一个 MCP 服务器，让别的智能体能给它派活？
+- 「能力缺口」的建议，能不能做成一个 GitHub issue 模板？

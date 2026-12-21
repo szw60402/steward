@@ -473,7 +473,7 @@ function startServer(port) {
 
     try {
       if (!authorized(req)) {
-        send(401, { ok: false, error: "unauthorized" });
+        send(401, { ok: false, error: "未授权" });
         return;
       }
 
@@ -521,7 +521,7 @@ function startServer(port) {
       if (req.method === "GET" && parts[0] === "tickets" && parts[1]) {
         const ticket = getTicket(parts[1]);
         if (!ticket) {
-          send(404, { ok: false, error: "ticket not found" });
+          send(404, { ok: false, error: "工单不存在" });
           return;
         }
         send(200, { ok: true, ticket });
@@ -532,7 +532,7 @@ function startServer(port) {
         const body = await readJsonBody(req);
         const task = String(body.task || "").trim();
         if (!task) {
-          send(400, { ok: false, error: "task is required" });
+          send(400, { ok: false, error: "缺少任务内容" });
           return;
         }
 
@@ -609,11 +609,11 @@ function startServer(port) {
       ) {
         const ticket = getTicket(parts[1]);
         if (!ticket) {
-          send(404, { ok: false, error: "ticket not found" });
+          send(404, { ok: false, error: "工单不存在" });
           return;
         }
         if (ticket.status === "running") {
-          send(409, { ok: false, error: "running ticket cannot be cancelled yet" });
+          send(409, { ok: false, error: "执行中的工单暂不能取消" });
           return;
         }
         const updated = updateTicket(ticket.id, { status: "cancelled" });
@@ -621,7 +621,7 @@ function startServer(port) {
         return;
       }
 
-      send(404, { ok: false, error: "not found" });
+      send(404, { ok: false, error: "未找到该接口" });
     } catch (error) {
       send(400, { ok: false, error: error.message });
     }

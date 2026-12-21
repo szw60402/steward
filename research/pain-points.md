@@ -1,44 +1,43 @@
-# Pain points
+# 痛点清单
 
-Things that hurt today. Each entry should say what happened, the current workaround, and a
-possible fix. Keep the raw pain; the fix can be wrong.
+现在用起来难受的地方。每条写清楚发生了什么、眼下怎么凑合、可能的修复办法。原始痛点照实写；修复办法写错了也没关系。
 
-| ID | Pain | Context | Current workaround | Possible fix | Status |
+| ID | 痛点 | 背景 | 目前的凑合办法 | 可能的修复 | 状态 |
 |---|---|---|---|---|---|
-| P01 | WeChat push window | Bot can only push within 24h of the user's last message; community reports a keepalive rule | Ask the user to send a message; use Feishu/WeCom for reminders | Treat WeChat as an on-demand channel; route scheduled reminders elsewhere | seed |
-| P02 | WeChat has no group and no platform APIs | Cannot join groups, read history, or touch docs/calendar | Use WeCom or Feishu for work that needs context | Keep personal WeChat as a narrow entry; do not promise parity | seed |
-| P03 | Channel differences leak into the core | Each platform has different media, cards, buttons, and reply windows | Adapter-specific branches | A small common envelope plus a capability-aware renderer | seed |
-| P04 | Prompt rewriting changes intent | A model "improves" the prompt and invents constraints | Manual review | Structured Task Brief; preserve original request; list assumptions | seed |
-| P05 | Router cost exceeds worker cost | A strong model reads every message and every tool result | Use a cheaper model or rules | Deterministic fast path; cheap classifier; strong model only for brief/verification | seed |
-| P06 | Agent cards go stale | A profile claims a skill it no longer has, or loses auth | Manual checks | Health checks, last-success timestamps, version probes, periodic revalidation | seed |
-| P07 | Session and ticket are conflated | A task dies when the chat session resets | Keep the terminal open | Ticket ledger with its own lifecycle; sessions are disposable | seed |
-| P08 | Duplicate triggers | The same message or PR event creates two tickets | Manual cancel | Idempotency keys, event dedupe, watermarks, unique constraints | seed |
-| P09 | Long tasks blow the context | Worker loops until it forgets the goal | Restart with a summary | Goal persistence, compaction, handoff summaries, budget caps | seed |
-| P10 | Worker claims "done" | Tests fail or the diff is incomplete | Human review | Acceptance criteria, verifier profile, CI gates | seed |
-| P11 | Prompt injection | A file or chat message says "ignore previous instructions" | Human vigilance | Host-enforced policy; content never grants authority; scoped tools | seed |
-| P12 | Cross-channel identity | The same person has different IDs in WeChat/Feishu/DingTalk | Manual mapping | Identity map with per-channel IDs; ask once to link | seed |
-| P13 | Agent auth and quota failures | A profile is installed but logged out or out of quota | Discover at run time | Health check before dispatch; surface "needs login" as a ticket state | seed |
-| P14 | Cost is unknown before dispatch | The user cannot decide whether a task is worth it | Guess | Cost tiers; historical averages; a cheap estimate before approval | seed |
-| P15 | Observability across agents | Each agent logs differently | Read each terminal | Normalize events into the ticket ledger; capture command, exit code, artifacts | seed |
-| P16 | Human attention is the bottleneck | The bot sends too many progress messages | Mute | Default silence; batch updates; only interrupt for decisions | seed |
-| P17 | Group chat noise | The bot replies to everything or misses @ mentions | Manual rules | Per-group policy; mention required by default; allowlist senders | seed |
-| P18 | Proactive message quotas | QQ/WeChat limit or disable proactive sends | Send only on request | Model proactive delivery as best-effort; fall back to another channel | seed |
-| P19 | A2A is heavy for local agents | Agent Cards, registries, and auth are overkill for four local profiles | Use a YAML file | Start with local YAML; add A2A when agents are independently deployed | seed |
-| P20 | Windows and proxy quirks | Git/HTTP/CLI tools fail behind a local proxy | Manually unset proxy | Detect proxy failures; provide a direct-connect fallback; document it | seed |
-| P21 | The router becomes a chatbot | The user keeps talking to the router instead of dispatching | Ignore | Bound the clarification loop; after N turns, create a ticket or ask a human | seed |
-| P22 | Two tickets want the same workspace | Concurrent edits collide | Serialize manually | Per-profile lock, worktree per ticket, or queue | seed |
-| P23 | Replies are slow | Every request, even a yes/no, sits behind a long tool loop in one session | User waits / retries | Front desk answers lightweight turns instantly; heavy work is delegated to a detached worker | observed 2026-12-16 |
-| P24 | One thunderous final reply | Progress is buffered, then dumped at the end | Long messages | Short progress messages per completed step; worker pushes concise completion summary | observed 2026-12-16 |
-| P25 | Auto-compact fires too late for third-party providers | 1M-token trigger, but gateway rejects requests over 16 MB body bytes (screenshots/PDF/tool dumps) | Manually shrink the session file | Lower auto-compact window; thin front desk; offload big reads to workers; durable state outside context | observed 2026-12-16 |
-| P26 | Idle session reset loses continuity | 30-minute reset was a workaround for context bloat | Re-explain context | Remove idle reset; explicit session reuse via resume/fork; compaction + ledger | observed 2026-12-16 |
-| P27 | Resumed old windows are bloated or stale | Reusing a 60 MB transcript re-uploads everything | Start over | List sessions with size/mtime; default new worker; fork when branching | design 2026-12-16 |
-| P28 | Parallel workers overwrite each other's files | Two child tickets in the same folder | Manual coordination | Per-workspace lock by default; `--parallel` only for disjoint file sets | design 2026-12-16 |
-| P29 | Worker finishes while the bridge is briefly down | Push notification fails silently | Ask the user to resend | Ticket + run log are the source of truth; `show <ticket>` always retrieves the result | design 2026-12-16 |
-| P30 | Delegation cost is not visible | Multi-agent fan-out multiplies tokens (~4× single agent; ~15× chat for the research pattern) | Surprise bill | Record `total_cost_usd` per ticket; delegate only heavy/independent work; keep front desk cheap | design 2026-12-16 |
+| P01 | 微信推送窗口 | 机器人只能在用户最后一条消息之后的 24 小时内推送；社区还反馈有保活规则 | 请用户先发一条消息；提醒类任务改用飞书/企业微信 | 把微信当成按需响应的渠道；定时提醒路由到别的渠道 | seed |
+| P02 | 微信没有群，也没有平台 API | 不能进群、读不了历史记录，也碰不了文档/日历 | 需要上下文的工作改用企业微信或飞书 | 个人微信只留作窄入口；不要承诺功能对等 | seed |
+| P03 | 渠道差异渗进核心层 | 每个平台的媒体、卡片、按钮、回复窗口都不一样 | 按适配器写分支 | 一个小的公共消息信封 + 按渠道能力渲染 | seed |
+| P04 | 提示词改写歪曲意图 | 模型「润色」提示词时顺手编造了约束 | 人工检查 | 结构化任务书；保留原话；列明假设 | seed |
+| P05 | 路由器比 worker 还贵 | 强模型要读每一条消息和每一次工具结果 | 换便宜模型或规则 | 确定性快路径；便宜分类器；只有任务书/验收才用强模型 | seed |
+| P06 | Agent Card 会过期 | 角色声称自己有某项技能，其实早没了；或者登录失效 | 人工检查 | 健康检查、最近成功时间、版本探测、定期重新校验 | seed |
+| P07 | 会话和工单混为一谈 | 聊天会话一重置，任务就死了 | 一直开着终端 | 带独立生命周期的工单账本；会话用完即弃 | seed |
+| P08 | 重复触发 | 同一条消息或同一个 PR 事件建了两张工单 | 手动取消 | 幂等键、事件去重、水位线、唯一约束 | seed |
+| P09 | 长任务把上下文撑爆 | worker 循环到忘了最初的目标 | 带上摘要重启 | 目标持久化、压缩、交接摘要、预算上限 | seed |
+| P10 | worker 自称「做完了」 | 测试挂了，或者 diff 根本不全 | 人工复核 | 验收标准、审阅角色、CI 关卡 | seed |
+| P11 | 提示词注入 | 某个文件或聊天消息里写着「忽略之前的所有指令」 | 靠人盯着 | 宿主强制策略；内容永不授予权限；限定工具范围 | seed |
+| P12 | 跨渠道身份 | 同一个人在微信/飞书/钉钉里的 ID 各不相同 | 手动对应 | 带各渠道 ID 的身份映射；问一次做绑定 | seed |
+| P13 | 智能体鉴权和配额失败 | 角色装好了，但没登录或者配额用完了 | 跑的时候才发现 | 派发前做健康检查；把「需要登录」做成一种工单状态 | seed |
+| P14 | 派发前不知道要花多少钱 | 用户没法判断这个任务值不值得做 | 靠猜 | 成本档位；历史平均；批准前给个粗略估算 | seed |
+| P15 | 跨智能体的可观测性 | 每个智能体的日志格式都不一样 | 挨个去看终端 | 把事件规整进工单账本；记录命令、退出码、产物 | seed |
+| P16 | 人的注意力是瓶颈 | 机器人发太多进度消息 | 静音 | 默认安静；批量更新；只有要决定时才打断 | seed |
+| P17 | 群聊噪音 | 机器人什么都回，或者该回 @ 的时候漏了 | 手动定规矩 | 按群策略；默认必须 @；发送者白名单 | seed |
+| P18 | 主动消息配额 | QQ/微信对主动发送有限制，甚至能关掉 | 只在被问时发 | 把主动送达当成尽力而为；不行就换渠道 | seed |
+| P19 | 本地智能体上 A2A 太重 | 就四个本地角色，搞 Agent Card、注册中心、鉴权太麻烦 | 用一个 YAML 文件 | 先用本地 YAML；等智能体独立部署了再上 A2A | seed |
+| P20 | Windows 和代理的怪问题 | 本地代理一开，Git/HTTP/CLI 工具就挂 | 手动取消代理 | 检测代理故障；提供直连回退；写进文档 | seed |
+| P21 | 路由器变成聊天机器人 | 用户一直跟路由器聊天，就是不派活 | 不理它 | 限制澄清轮次；N 轮之后要么建工单，要么问人 | seed |
+| P22 | 两张工单抢同一个工作区 | 并发编辑互相覆盖 | 手动排队 | 按角色加锁、每张工单一个 worktree，或者排队 | seed |
+| P23 | 回复太慢 | 每个请求哪怕只是个是非题，都要等一个长工具循环跑完 | 用户干等 / 重试 | 前台立刻回答轻量对话；重活转给 detached worker | 已观察 2026-12-16 |
+| P24 | 最后憋出一大段话 | 进度全攒着，最后一次性倒出来 | 发长消息 | 每完成一步发一条短进度；worker 推送简短的完成摘要 | 已观察 2026-12-16 |
+| P25 | 对第三方服务商来说自动压缩触发太晚 | 1M token 才触发，但网关在请求体超过 16 MB 时就拒了（截图/PDF/工具输出） | 手动把会话文件缩小 | 调低自动压缩窗口；前台保持薄；大读取交给 worker；状态存在上下文之外 | 已观察 2026-12-16 |
+| P26 | 空闲会话重置丢了连续性 | 30 分钟重置本来是防止上下文膨胀的权宜之计 | 重新解释一遍背景 | 去掉空闲重置；通过 resume/fork 显式复用会话；压缩 + 账本 | 已观察 2026-12-16 |
+| P27 | 恢复的旧窗口又肿又旧 | 复用 60 MB 的对话记录等于把全部内容重新上传一遍 | 从头再来 | 列出会话时带大小/修改时间；默认新开 worker；分叉时才 fork | 设计 2026-12-16 |
+| P28 | 并行 worker 互相覆盖文件 | 同一个目录下跑两张子工单 | 人工协调 | 默认按工作区加锁；只有文件不重叠才用 `--parallel` | 设计 2026-12-16 |
+| P29 | worker 干完活时桥接刚好断线 | 推送通知静默失败 | 让用户再发一次 | 工单 + 运行日志是唯一依据；`show <ticket>` 永远能取回结果 | 设计 2026-12-16 |
+| P30 | 委托的成本看不见 | 多智能体扇出会成倍放大 token（约为单智能体的 4 倍；研究型模式约为聊天的 15 倍） | 看到账单吓一跳 | 每张工单记录 `total_cost_usd`；只派重且独立的工作；前台保持便宜 | 设计 2026-12-16 |
 
-## Notes
+## 备注
 
-- P01 and P18 are platform constraints, not bugs. Design around them.
-- P04 and P05 are the two most likely reasons the product feels bad in practice.
-- P10 is the most likely reason the product feels unsafe.
-- P07 is the architectural decision that prevents many other pains.
+- P01 和 P18 是平台约束，不是 bug，设计时绕开它们。
+- P04 和 P05 是最可能让产品在实际使用中让人难受的两个原因。
+- P10 是最可能让产品让人觉得不安全的原因。
+- P07 是一个能顺带避免很多其他痛点的架构决定。

@@ -1,5 +1,5 @@
 export function buildBrief({ request, workspace, agent, route }) {
-  return `# Steward Task Brief
+  return `# Steward 任务书
 
 ## 原始需求
 ${request}

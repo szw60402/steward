@@ -1,110 +1,102 @@
-# Roadmap
+# 路线图
 
-> Status: early design. Dates are intentions, not promises.
+> 状态：早期设计。日期只是打算，不是承诺。
 
-## Guiding rule
+## 指导原则
 
-Ship a narrow, trustworthy dispatcher before adding channels or autonomy. A system that reliably
-does one thing with a clear audit trail is more valuable than a demo that touches everything.
+在加渠道、加自主性之前，先交付一个范围窄但可信的调度器。一个能稳定做好一件事、审计记录清清楚楚的系统，比一个什么都想碰的演示品有价值得多。
 
-## Phase 0 — Design (current)
+## 阶段 0 — 设计（当前）
 
-- [x] Write the architecture and domain model.
-- [x] Survey the platform matrix and prior art.
-- [x] Define the Agent Card and Task Brief schemas.
-- [ ] Validate the model with 5–10 real personal tasks.
-- [ ] Choose the first runtime language and channel base.
+- [x] 写出架构和领域模型。
+- [x] 调研平台矩阵和已有项目。
+- [x] 定义 Agent Card 和 Task Brief 的 schema。
+- [ ] 用 5–10 个真实的个人任务验证这套模型。
+- [ ] 选定第一版运行时的语言和渠道基础。
 
-**Exit criteria:** a concrete MVP scope and a list of what is explicitly out of scope.
+**退出标准：** 一份具体的 MVP 范围，以及一份明确列出「不做什么」的清单。
 
-## Phase 1 — Manual dispatcher (MVP)
+## 阶段 1 — 手动调度器（MVP）
 
-**Goal:** a working local loop from one chat channel to one of several agents, with a durable
-ticket and a manual dispatch command.
+**目标：** 从一个聊天渠道到几个智能体之一的本地闭环能真正跑通，有持久工单和手动派发命令。
 
-- [x] Channel adapter: reuse cc-connect for WeChat + Feishu (or one of them).
-- [x] Static Agent Cards for 3–4 local agents.
-- [~] SQLite ticket ledger — reference runtime uses a locked JSON ledger for now.
-- [x] `/dispatch <profile> <request>` command.
-- [x] Text-only reply rendering.
-- [x] Basic ticket status: open, running, done, failed.
-- [ ] A kill switch.
+- [x] 渠道适配器：复用 cc-connect 接微信 + 飞书（或其中之一）。
+- [x] 给 3–4 个本地智能体配静态 Agent Card。
+- [~] SQLite 工单账本——参考运行时目前先用带锁的 JSON 账本。
+- [x] `/dispatch <profile> <request>` 命令。
+- [x] 纯文本回复渲染。
+- [x] 基础工单状态：open、running、done、failed。
+- [ ] 急停开关。
 
-**2026-12-16 reference runtime additions (v0.2):**
+**2026-12-16 参考运行时新增（v0.2）：**
 
-- [x] Front desk / worker split: instant front-desk replies, detached background workers.
-- [x] Completion push via the chat bridge; full result kept on the ticket.
-- [x] Session reuse: list past windows; `--resume`, `--fork-session`, and per-ticket
-  `session_id`/cost capture (`--output-format json`).
-- [x] Parent/child tickets + per-workspace lock (`--parallel` override).
-- [x] Idle session reset removed in favour of auto-compact + a lower compaction window;
-  documented the byte-limit pitfall in [frontdesk-worker.md](frontdesk-worker.md).
+- [x] 前台 / worker 拆分：前台即时回复，后台 worker detached 执行。
+- [x] 通过聊天桥推送完成通知；完整结果留在工单里。
+- [x] 会话复用：列出过去的窗口；支持 `--resume`、`--fork-session`，并按工单记录 `session_id`/花费（`--output-format json`）。
+- [x] 父子工单 + 按工作区加锁（可用 `--parallel` 覆盖）。
+- [x] 去掉空闲会话重置，改用自动压缩 + 调低的压缩窗口；字节上限的坑记录在 [frontdesk-worker.md](frontdesk-worker.md)。
 
-**Not in scope:** automatic routing, prompt compilation, proactive work, groups, multimodal input.
+**不在范围内：** 自动路由、提示词编译、主动发起工作、群聊、多模态输入。
 
-**Exit criteria:** 20 real tasks dispatched manually, with no lost tickets and no credential leaks.
+**退出标准：** 手动派发过 20 个真实任务，没有丢失工单，也没有泄露凭据。
 
-## Phase 2 — Smart dispatcher
+## 阶段 2 — 智能调度器
 
-**Goal:** the user can send a vague request without naming an agent.
+**目标：** 用户说一句模糊的需求就行，不用点名某个智能体。
 
-- [ ] Cheap-model intent classifier + clarification loop.
-- [ ] Structured Task Brief compiler with original request preserved.
-- [ ] Deterministic filters + semantic routing over Agent Cards.
-- [ ] `observe` mode with a review panel.
-- [ ] Per-ticket budgets: tokens, wall time, retries, concurrency, money.
-- [ ] One-tap approval in chat.
-- [ ] Acceptance checks and an optional reviewer agent.
-- [ ] Failure escalation: retry → switch profile → split task → ask human.
+- [ ] 便宜的模型做意图分类 + 澄清循环。
+- [ ] 结构化任务书编译器，原样保留用户请求。
+- [ ] 确定性筛选 + 基于 Agent Card 的语义路由。
+- [ ] 带审核面板的 `observe` 模式。
+- [ ] 每张工单的预算：token、实际耗时、重试次数、并发数、金额。
+- [ ] 聊天里一键批准。
+- [ ] 验收检查，以及可选的审阅智能体。
+- [ ] 失败升级：重试 → 换角色 → 拆任务 → 问人。
 
-**Exit criteria:** 50 tasks, routing accuracy acceptable to the user, no budget overruns, and a
-useful `would_accept` review trail.
+**退出标准：** 50 个任务，路由准确率用户能接受，没有超预算，并留下一份有用的 `would_accept` 审核记录。
 
-## Phase 3 — Multi-channel and multi-agent
+## 阶段 3 — 多渠道与多智能体
 
-- [ ] WeCom, DingTalk, and QQ adapters.
-- [ ] Cross-channel ticket continuity.
-- [ ] Multimodal inputs: image, voice, video, file.
-- [ ] Group chat with per-group policies.
-- [ ] A2A Agent Card import/export.
-- [ ] GUI agent adapter.
-- [ ] Capability discovery: propose a new profile or skill when no agent matches.
-- [ ] Replay/fork of ticket events.
+- [ ] 企业微信、钉钉、QQ 适配器。
+- [ ] 跨渠道的工单延续。
+- [ ] 多模态输入：图片、语音、视频、文件。
+- [ ] 群聊，支持按群配置策略。
+- [ ] A2A Agent Card 导入/导出。
+- [ ] GUI 智能体适配器。
+- [ ] 能力发现：没有匹配的智能体时，建议新增角色或技能。
+- [ ] 工单事件的回放/分叉。
 
-**Exit criteria:** a task can start in one channel, be approved in another, and finish with a
-complete audit trail.
+**退出标准：** 一个任务可以在一个渠道发起、在另一个渠道批准、最后带着完整审计记录结束。
 
-## Phase 4 — Team and hosted mode
+## 阶段 4 — 团队与托管模式
 
-- [ ] Multi-user identities and per-user budgets.
-- [ ] Tenant isolation.
-- [ ] Web control plane.
-- [ ] Policy management UI.
-- [ ] Evaluation harness for routing quality.
+- [ ] 多用户身份和按用户计预算。
+- [ ] 租户隔离。
+- [ ] 网页控制台。
+- [ ] 策略管理界面。
+- [ ] 路由质量的评测工具。
 
-## Success metrics
+## 成功指标
 
-- **Dispatch accuracy:** percentage of tasks routed to a profile the user would have chosen.
-- **Completion rate:** percentage of tickets that reach `done` without human rescue.
-- **Cost per completed ticket.**
-- **Time to first useful response.**
-- **Audit completeness:** percentage of side effects with a ticket, mandate, and acceptance record.
-- **User interruption rate:** how often the system asks for help when it did not need to.
+- **派发准确率：** 被路由到用户本来也会选的那个角色的任务占比。
+- **完成率：** 不需要人工救场就能走到 `done` 的工单占比。
+- **每张已完成工单的成本。**
+- **首次给出有用回复的耗时。**
+- **审计完整度：** 带有工单、授权凭据和验收记录的副作用占比。
+- **用户被打扰率：** 系统本不需要求助却来问人的频率。
 
-## Main risks
+## 主要风险
 
-| Risk | Mitigation |
+| 风险 | 应对 |
 |---|---|
-| The router becomes the most expensive component | Cheap classifier, deterministic filters, hard budgets |
-| Prompt rewriting changes the user's intent | Structured brief, preserve original request, list assumptions |
-| A worker claims success without verification | Acceptance criteria and a separate verifier |
-| Channel differences leak into the core | Normalize the envelope; capability-aware renderer |
-| Credentials leak to workers | Scoped environments; separate OS users/containers |
-| Too many agents, no clear choice | Start with 3–4 profiles; add only when a real gap appears |
-| Autonomy causes irreversible damage | Observe mode, approvals, sandboxing, kill switch |
+| 路由器变成最贵的组件 | 便宜的分类器、确定性筛选、硬预算 |
+| 提示词改写歪曲用户意图 | 结构化任务书、保留原话、列明假设 |
+| worker 没经过验证就自称成功 | 验收标准 + 独立的验收方 |
+| 渠道差异渗进核心层 | 统一消息信封；按渠道能力渲染 |
+| 凭据泄露给 worker | 限定环境；独立的系统用户/容器 |
+| 智能体太多，不知道该选谁 | 从 3–4 个角色开始；真有缺口再加 |
+| 自主性造成不可逆的破坏 | 观察模式、审批、沙箱、急停开关 |
 
-## First implementation decision
+## 第一个实现决定
 
-Do not rebuild the channel layer for the MVP. Reuse cc-connect or OpenClaw, and build the
-dispatcher as a separate service that speaks to the chosen gateway. The dispatcher is the product;
-the adapters are infrastructure.
+MVP 阶段不要重写渠道层。复用 cc-connect 或 OpenClaw，把调度器做成一个独立服务，跟选定的网关对接。调度器才是产品，适配器是基础设施。

@@ -1,46 +1,46 @@
-# Contributing
+# 参与贡献
 
-Steward is at the design stage. The most useful contributions right now are:
+Steward 还处在设计阶段。现在最有用的贡献是：
 
-- real-world task traces (with secrets removed);
-- critiques of the domain model and routing assumptions;
-- platform adapter research;
-- small, focused implementations of one layer.
+- 真实的任务记录（记得去掉敏感信息）；
+- 对领域模型和路由假设的批评；
+- 平台适配相关的调研；
+- 小而聚焦的某一层实现。
 
-## Before you code
+## 动手写代码之前
 
-Open an issue describing:
+先开一个 issue，说明：
 
-- the problem;
-- the layer you want to change;
-- the smallest acceptable implementation;
-- what is explicitly out of scope.
+- 要解决什么问题；
+- 想改哪一层；
+- 最小可接受的实现是什么；
+- 哪些明确不在本次范围内。
 
-This keeps the architecture coherent and avoids parallel reinvention.
+这样能让架构保持一致，避免大家各做各的、重复造轮子。
 
-## Ground rules
+## 基本原则
 
-- Do not commit credentials, tokens, private chat logs, or customer data.
-- Do not add a new channel or agent adapter without a test or a reproducible manual check.
-- Keep the core channel-neutral. Platform-specific rendering belongs in adapters.
-- Do not make irreversible actions automatic by default. Approvals are a feature.
-- Preserve the user's original request in any task brief.
-- Use hard budgets; do not rely on prompt instructions to stop runaway loops.
+- 不要提交凭据、token、私人聊天记录或客户数据。
+- 新增渠道或智能体适配器，必须带测试或可复现的手动检查步骤。
+- 核心层保持与渠道无关。平台特有的渲染放在适配器里。
+- 默认不要让不可逆操作自动执行。审批本身就是一项功能。
+- 任何任务书都要保留用户的原始请求。
+- 用硬预算兜底，不要指望提示词能拦住死循环。
 
-## Commit style
+## 提交规范
 
-- One logical change per commit.
-- Write a short imperative subject.
-- Explain the "why" in the body when it is not obvious.
-- Do not add AI attribution or generated-by trailers.
+- 一个提交只做一件事。
+- 标题用简短的祈使句。
+- 理由不明显时，在正文里把「为什么」写清楚。
+- 不要加 AI 署名或 generated-by 之类的尾注。
 
-## Pull requests
+## Pull Request
 
-- Describe the problem and the chosen approach.
-- List what you tested and what you did not.
-- Note any security or cost implications.
-- Keep the diff small enough to review.
+- 说明要解决的问题和选择的方案。
+- 列出测了什么、没测什么。
+- 注明对安全或成本的影响。
+- 改动保持小到方便审阅。
 
-## License
+## 许可证
 
-By contributing, you agree that your contribution is licensed under the MIT License.
+参与贡献即表示你同意贡献内容以 MIT 许可证发布。

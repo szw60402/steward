@@ -1,245 +1,277 @@
 # Steward
 
-**A chief-of-staff for your local AI agents.**
+**给你本地的一堆 AI 智能体配一位「总管」。**
 
-Steward turns a vague chat message into a scoped task, routes it to the right agent or profile,
-supervises the run, and reports back — without making you choose the tool.
+你只管在聊天窗口里说一句话，Steward 会把它整理成范围清楚的任务，交给合适的智能体或角色（Profile）去做，全程盯着执行进度，做完再把结果报回来——不用你自己去挑工具。
 
-> **Status: v0.2 runtime published.** This repository holds the architecture,
-> platform research, configuration examples, and the v0.2 single-user reference runtime
-> (`steward` 0.2.0, Node.js, see `steward/`). Chinese docs: `README.zh-CN.md`.
-> See [ROADMAP](docs/roadmap.md) and the v0.2 runtime model in
-> [docs/frontdesk-worker.md](docs/frontdesk-worker.md).
+> **状态：v0.2 运行时已发布。** 本仓库包含架构设计、平台调研、配置示例，以及 v0.2 单用户参考运行时（`steward` 0.2.0，Node.js，见 `steward/`）。
+> 路线图见 [docs/roadmap.md](docs/roadmap.md)，v0.2 运行时模型见 [docs/frontdesk-worker.md](docs/frontdesk-worker.md)。
 
 ---
 
-## The problem
+## 它解决什么问题
 
-You already have several capable agents:
+你手头可能已经有好几个很能干的智能体：
 
-- Claude Code, Codex, Gemini CLI, DeepSeek Harness, OpenClaw, Hermes, Cursor, ...
-- each with its own terminal, session, profile, permissions, and cost model.
+- Claude Code、Codex、Gemini CLI、DeepSeek Harness、OpenClaw、Hermes、Cursor……
+- 每个都有自己的终端、会话、角色配置、权限和计费方式。
 
-The human becomes the router. You decide which agent to open, rewrite the request for that agent,
-watch it run, copy the result somewhere else, and remember what happened. That does not scale.
+结果人就成了调度员：每次都要想该开哪个智能体、把需求改写成它能听懂的样子、盯着它跑、把结果复制到别处、再记得到底发生了什么。这样根本忙不过来。
 
-Chat apps are where the request actually arrives — WeChat, WeCom, Feishu, DingTalk, QQ — but a chat
-window is only a transport. It does not know which agent is good at what, what a task is allowed to
-touch, or how much it should cost.
+而且需求通常是从聊天软件里来的——微信、企业微信、飞书、钉钉、QQ——但聊天窗口只是个传话筒。它不知道哪个智能体擅长什么、这个任务允许碰哪些东西、花多少钱算合理。
 
-## The idea
+放到日常使用里，痛点更具体：
 
-Steward is a local-first dispatcher that sits between your chat apps and your agents.
+- **不想每次重新交代背景**：worker 表记住每个领域的工作属性、职责范围和上下文窗口，同类任务直接复用。
+- **不想等**：轻的事前台秒回；重活派给后台 worker，完成后主动推送摘要。
+- **不想弄丢上下文**：换新电脑 clone 项目后，能从本机已有的对话记录（cc-connect 会话 / Claude Code 原始会话）初始化出一批 worker 实例。
+- **不想黑盒**：每一张工单都记录原话、路由理由、会话、日志、退出码和花费，随时可查。
 
-1. Receive a message from a chat channel.
-2. Normalize it into a channel-agnostic envelope.
-3. Understand the intent; ask at most a few clarifying questions.
-4. Compile a structured **Task Brief**.
-5. Match the brief against a **capability registry** of agent profiles.
-6. Create a durable **Ticket** and dispatch it to the best available agent.
-7. Supervise progress, budget, retries, and acceptance.
-8. Render the result back to the originating channel.
+## 思路
 
-The user should be able to say:
+Steward 是一个跑在本地的调度器（local-first），夹在你的聊天软件和智能体之间：
 
-> "Check why yesterday's deployment is slow, and fix it if it is obvious."
+1. 从聊天渠道收到一条消息。
+2. 把它规整成与渠道无关的统一消息格式。
+3. 理解意图；最多追问几个澄清问题。
+4. 编译出一份结构化的**任务书（Task Brief）**。
+5. 拿任务书去匹配**能力注册表（Capability Registry）**里的智能体角色。
+6. 建一张可持久保存的**工单（Ticket）**，派给最合适的智能体。
+7. 监督进度、预算、重试和验收。
+8. 把结果渲染回消息来源的那个聊天渠道。
 
-...and let Steward choose whether that means Claude Code, Codex, a browser agent, or a human.
+用户只要说一句：
 
-## Core concepts
+> 「看看昨天的部署为什么这么慢，如果是明显的问题就顺手修了。」
 
-| Concept | What it is | Lifetime |
+……至于最后是交给 Claude Code、Codex、浏览器智能体，还是找人来处理，由 Steward 来决定。
+
+## 核心概念
+
+| 概念 | 是什么 | 生命周期 |
 |---|---|---|
-| **Profile** | A persistent specialist role: skills, tools, working directory, permissions, cost tier, concurrency, health. | Long-lived |
-| **Session** | A continuous conversation context for one profile. | Minutes to hours |
-| **Ticket** | A unit of work: goal, constraints, acceptance criteria, mandate, assignments, artifacts, status. | Until the outcome is settled |
+| **Profile（角色）** | 长期存在的专家岗位：技能、工具、工作目录、权限、成本档位、并发数、健康状况。 | 长期 |
+| **Session（会话）** | 某个角色的一段连续对话上下文。 | 几分钟到几小时 |
+| **Ticket（工单）** | 一个工作单元：目标、约束、验收标准、授权凭据、派发记录、产物、状态。 | 直到结果尘埃落定 |
 
-A Ticket must be able to outlive a Session, a process restart, and an agent switch. This is the
-single most important design decision in Steward.
+落到当前参考运行时里，这几个概念对应如下：
 
-## Architecture
+| 概念 | 说明 | 落地位置 |
+| --- | --- | --- |
+| 工作区（Workspace） | 一个项目目录 + 关键词 + 能力标签 | `steward/config/workspaces.json` |
+| 执行器（Agent） | 真正干活的 CLI，如本机 Claude Code | `steward/config/agents.json` |
+| 工单（Ticket） | 一次派活的完整记录：原话、任务书、状态、结果 | `steward/data/tickets.json` |
+| worker 表（Worker） | 按领域组织的长期岗位 + 可复用上下文入口 | 设计见 [docs/steward-product-design-v2.md](docs/steward-product-design-v2.md)，草案见 `steward/config/workers.example.json` |
+| 会话（Session） | 某一次真实的对话记录（cc-connect 的 `s14` 或 Claude Code 的 UUID） | `~/.cc-connect/sessions/*.json`、`~/.claude/projects/*/*.jsonl` |
+
+一句话流程：
+
+```text
+用户原话 → 路由（项目/执行器）→ 建工单 → 后台 worker 执行 → 推送结果
+                                         ↑
+                                     worker 表：领域 + 职责 + 上下文窗口
+```
+
+**一张工单必须能熬过会话结束、进程重启和换智能体。** 这是 Steward 最重要的一条设计决定。聊天记录会丢，工单不会。
+
+## 架构
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Channels                                                            │
-│ WeChat (ClawBot/iLink) · WeCom · Feishu · DingTalk · QQ             │
+│ 聊天渠道                                                            │
+│ 微信 (ClawBot/iLink) · 企业微信 · 飞书 · 钉钉 · QQ                   │
 └───────────────────────────────┬─────────────────────────────────────┘
-                                │ normalized message envelope
+                                │ 规整后的消息信封
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Intake & Admission                                                  │
-│ allowlist · explicit vs inferred · observe/auto · dedupe · limits   │
-└───────────────────────────────┬─────────────────────────────────────┘
-                                ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│ Intent & Task Brief Compiler                                        │
-│ classify · clarify (≤3 questions) · structured brief · assumptions  │
+│ 接入与准入（Intake & Admission）                                     │
+│ 白名单 · 明确请求 vs 推断请求 · observe/auto · 去重 · 限流            │
 └───────────────────────────────┬─────────────────────────────────────┘
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Capability Registry & Router                                        │
-│ deterministic filters → semantic match → profile/session selection  │
+│ 意图与任务书编译器                                                   │
+│ 分类 · 澄清（≤3 个问题）· 结构化任务书 · 列明假设                      │
 └───────────────────────────────┬─────────────────────────────────────┘
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Ticket Ledger (SQLite)                                              │
+│ 能力注册表与路由器                                                   │
+│ 确定性筛选 → 语义匹配 → 选角色/会话                                   │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│ 工单账本（SQLite）                                                   │
 │ ticket · mandate · assignment · events · artifacts · status         │
 └───────────────────────────────┬─────────────────────────────────────┘
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Executors                                                           │
+│ 执行器                                                              │
 │ Claude Code · Codex · Gemini CLI · DSH · OpenClaw · Hermes · ACP/MCP│
 └───────────────────────────────┬─────────────────────────────────────┘
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Supervisor & Verifier                                               │
-│ progress · timeout · retry · escalate · acceptance · kill switch    │
+│ 监督与验收                                                          │
+│ 进度 · 超时 · 重试 · 升级人工 · 验收 · 急停开关                       │
 └───────────────────────────────┬─────────────────────────────────────┘
                                 ▼
-                        Reply renderer
+                          回复渲染器
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the detailed design.
+详细设计见 [docs/architecture.md](docs/architecture.md)。
 
-### Runtime model v0.2 — fast front desk + async workers
+### v0.2 运行时模型：前台管家秒回 + 后台 worker 异步执行
 
-The chat-facing session is a **front desk**: it replies to lightweight turns immediately and
-delegates anything heavy to a **background worker** (`claude -p`, own context window, own
-session id). Workers can be new, can resume a past conversation (`--resume`), or fork it
-(`--fork-session`); large projects fan out into child tickets. Results are written to the
-ticket ledger and pushed back as one short message — the front desk never blocks and never ends
-with a single giant reply.
+面向聊天的会话是一位**前台管家（front desk）**：轻量的对话立刻回，重的活马上派给**后台 worker**（`claude -p`，独立的上下文窗口、独立的会话 id）。worker 可以新开，也可以接着过去的对话继续（`--resume`），或者分叉出去（`--fork-session`）；大项目可以拆成子工单并行做。结果写进工单账本，再推回一条短消息——前台永远不堵着，也不会憋到最后甩给你一大长段。
 
-Auto-compaction replaces scheduled idle session resets, **but** compaction is token-based:
-third-party gateways can impose byte-based request-body limits (e.g. 16 MB) that trigger first.
-The model therefore lowers the compaction window and keeps durable state in tickets/files.
-See [docs/frontdesk-worker.md](docs/frontdesk-worker.md).
+自动压缩（auto-compaction）取代了定时空闲重置会话，**但是**压缩是按 token 算的：第三方网关可能按字节限制请求体大小（比如 16 MB），这个上限会先撞上。所以运行时把压缩窗口调低，并把关键状态放在工单和文件里。详见 [docs/frontdesk-worker.md](docs/frontdesk-worker.md)。
 
-## What makes Steward different
+## Steward 有什么不一样
 
-- **Not another chat bridge.** cc-connect and OpenClaw already move messages well. Steward decides
-  *which agent* should receive the task.
-- **Not another coding orchestrator.** Coding orchestrators fan out a known task into parallel
-  worktrees. Steward starts one step earlier: a vague human request that has not been decomposed.
-- **Not a model router.** Model routers pick a model for one request. Steward picks an agent,
-  profile, and session, then supervises a ticket.
-- **Not a prompt rewriter.** Steward compiles a structured brief and preserves the user's original
-  words, constraints, and acceptance criteria. It does not invent requirements.
-- **Ticket-centric.** The work item is durable; the agent session is disposable.
-
-## Target channels
-
-| Channel | Role | Notes |
-|---|---|---|
-| WeChat personal (ClawBot/iLink) | Everyday personal entry | DM-first; 24h push window; no group access; narrow platform permissions |
-| WeCom | Enterprise WeChat | Groups, proactive messages, CLI/MCP office capabilities |
-| Feishu | Richest agent platform | Cards, granular scopes, docs/calendar/tasks, groups and DMs |
-| DingTalk | Workflow-heavy organizations | Stream mode, cards, approvals, OA |
-| QQ | C-end and community reach | Groups/channels, rich media, stricter review and proactive limits |
-
-See [docs/platform-matrix.md](docs/platform-matrix.md) for the modality and permission comparison.
-
-## Target agents
-
-- Claude Code
-- OpenAI Codex
-- Gemini CLI
-- DeepSeek Harness (`dsh`)
-- OpenClaw
-- Hermes
-- Cursor Agent
-- any ACP/MCP-compatible agent
-
-Agent profiles are described by an **Agent Card**. See
-[examples/agent-card.yaml](examples/agent-card.yaml).
-
-## Repository layout
-
-```text
-docs/
-  architecture.md       Detailed system design
-  frontdesk-worker.md   v0.2 runtime model: front desk + async workers, pitfalls
-  platform-matrix.md    Channel modalities, permissions, and limits
-  research.md           Prior art and what to borrow
-  roadmap.md            Milestones and MVP scope
-examples/
-  agent-card.yaml       Example capability registry
-  config.yaml           Example dispatcher configuration
-research/
-  README.md             Living research notebook (temporary)
-  requirements.md       Candidate requirements and user stories
-  pain-points.md        Things that hurt; workarounds; possible fixes
-  ideas.md              Small product ideas
-  prior-art.md          Similar projects, highlights, and lessons
-  decisions.md          Decisions and reasoning
-  sources.md            Links and references
-```
-
-The `research/` folder is a scratchpad. It should shrink as items are promoted into `docs/` or
-code. See [research/README.md](research/README.md).
-
-## Design principles
-
-1. **The channel is transport, not permission.** The IM platform only decides whether a message
-   can arrive. The dispatcher decides what the agent may do.
-2. **Host-enforced admission.** A message or document cannot grant itself permission. Start with
-   code-level allowlists, then use a model for semantic judgment.
-3. **Observe before auto.** In `observe` mode, record what the system *would* dispatch and spend;
-   execute nothing. Review the record, then promote rules to `auto`.
-4. **Tickets outlive sessions.** Persist the work item before starting the worker. Recover after a
-   crash; never rely on a chat session as the source of truth.
-5. **Structured briefs, not black-box prompt rewriting.** Preserve the original request and
-   acceptance criteria. List assumptions explicitly.
-6. **Budgets are hard stops.** Token, time, retry, concurrency, and money limits per ticket.
-7. **Everything is auditable and replayable.** Append-only events; replay and fork for debugging.
-8. **Local-first.** Credentials, memory, and execution stay on hardware you control.
-
-## Roadmap
-
-- **Phase 1 (MVP):** one channel, static agent cards, manual `/dispatch`, SQLite ticket ledger,
-  text replies.
-- **Phase 2:** intent classification, Task Brief compiler, semantic routing, `observe` mode,
-  budgets, one-tap approval, acceptance checks.
-- **Phase 3:** multi-channel continuity, multimodal inputs, group support, A2A Agent Cards,
-  GUI agents, automatic capability discovery.
-
-See [docs/roadmap.md](docs/roadmap.md).
-
-## Contributing
-
-This is an early design repository. Issues and design discussions are welcome. If you want to
-implement a piece, open an issue first so we can keep the scope small and the architecture coherent.
-
-Please do not commit credentials, tokens, private chat logs, or customer data.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
----
-
-## 中文简介
-
-**Steward（智能体总管）** 是一个跨厂商的本地智能体调度器。
-
-你在微信、飞书、钉钉、QQ 里只说一句模糊的需求，Steward 负责把它整理成结构化任务书，
-按能力、权限、成本和可用性选择最合适的 Agent/Profile，派发任务、监督执行、验收结果，
-最后把结果回到原来的聊天窗口。
+- **不是又一个聊天桥。** cc-connect 和 OpenClaw 转发消息已经做得很好。Steward 管的是*该派给哪个智能体*。
+- **不是又一个编码编排器。** 编码编排器是把一个已经说清楚的任务拆到多个并行工作区。Steward 往前一步：从一句还没拆解的、模糊的人类请求开始。
+- **不是模型路由器。** 模型路由器只给一次请求挑个模型。Steward 挑的是智能体、角色和会话，然后盯着一张工单管到底。
+- **不是提示词扩写器。** Steward 编译结构化任务书，保留用户原话、约束和验收标准，不凭空发明需求。
+- **以工单为中心。** 工作项长久保存，智能体会话用完即弃。
 
 它不是另一个聊天桥，也不是另一个编码编排器。它补的是中间那层：
 **模糊意图 → 任务书 → 能力匹配 → 工单分发 → 监督验收**。
 
-核心设计：
-- **Profile / Session / Ticket 三分**：角色长期存在，会话是上下文，工单是可追踪的工作项。
-- **权限在调度器，不在 IM**：聊天平台只负责消息进出。
-- **先观察再自动**：`observe` 模式先记录“本来会派给谁、本来会花多少”，再开自动。
-- **结构化任务书**：保留用户原话、约束和验收标准，不做黑盒提示词扩写。
-- **工单账本**：SQLite 持久化，支持重试、恢复、审计和回放。
-- **硬预算**：token、时长、重试、并发、金额都有上限。
+## 支持的目标聊天渠道
 
-当前仓库记录架构与调研；另有一个本地单用户的参考运行时（steward 0.2.0，Node.js）在私有环境运行。
-v0.2 运行时模型：**前台管家秒回 + 后台 worker 异步执行**——管家只处理轻量对话，重活派给
-独立上下文的 worker（可新开、`--resume` 复用旧窗口、`--fork-session` 分叉），结果写进工单账本并推送
-一条短消息。用 Claude Code 自动压缩替代 30 分钟空闲重置，但注意自动压缩按 token 触发，第三方网关
-可能有字节级请求体上限（如 16 MB），所以同时调低压缩窗口并把状态落在工单/文件里。
-详见 [docs/frontdesk-worker.md](docs/frontdesk-worker.md)。
+| 渠道 | 定位 | 说明 |
+|---|---|---|
+| 个人微信（ClawBot/iLink） | 日常个人入口 | 仅私聊；24 小时推送窗口；不能进群；平台权限很窄 |
+| 企业微信（WeCom） | 企业微信 | 群聊、主动推送、CLI/MCP 办公能力 |
+| 飞书 | 智能体能力最丰富的平台 | 卡片、细粒度权限、文档/日历/任务、群聊和私聊 |
+| 钉钉 | 流程审批密集的组织 | Stream 模式、卡片、审批、OA |
+| QQ | 触达 C 端和社区 | 群/频道、富媒体，审核更严、主动推送有限制 |
+
+各平台的消息类型和权限对比见 [docs/platform-matrix.md](docs/platform-matrix.md)。
+
+## 支持的目标智能体
+
+- Claude Code
+- OpenAI Codex
+- Gemini CLI
+- DeepSeek Harness（`dsh`）
+- OpenClaw
+- Hermes
+- Cursor Agent
+- 任何兼容 ACP/MCP 的智能体
+
+智能体角色用一份 **Agent Card（智能体名片）** 来描述，示例见 [examples/agent-card.yaml](examples/agent-card.yaml)。
+
+当前参考运行时的路由方式：`用户原话 → 路由（项目/执行器）→ 建工单 → 后台 worker 执行 → 推送结果`。worker 表保存领域、职责和上下文窗口，供路由时参考。
+
+## 快速开始
+
+### 已有环境，30 秒体验
+
+```powershell
+cd C:\Users\19237\wechat-bridge
+
+node steward/steward.mjs status          # 看管家状态
+node steward/steward.mjs workspaces      # 看项目注册表
+node steward/steward.mjs sessions        # 看可复用的历史对话窗口
+
+# 只出计划，不执行（默认，不花钱不动文件）
+node steward/steward.mjs dispatch "修一下微信桥的启动脚本"
+
+# 后台派活，秒回，完成后推送结果
+node steward/steward.mjs dispatch "整理目录并汇报" --workspace sandbox --detach --json
+```
+
+### 新电脑首次部署
+
+把仓库链接发给你的 AI agent，让它自动做前置检查，再按提示完成几步人工操作即可。完整步骤与可复制的引导语见：
+
+👉 **[docs/新手部署教程.md](docs/新手部署教程.md)**
+
+## 文档导航
+
+- [架构设计](docs/architecture.md) — 详细系统设计：领域模型、分层、成本、安全
+- [前台管家 + 后台 worker](docs/frontdesk-worker.md) — v0.2 运行时模型、证据和踩过的坑
+- [平台矩阵](docs/platform-matrix.md) — 各渠道消息类型、权限和限制对比
+- [已有研究与可借鉴之处](docs/research.md) — 同类项目梳理和值得借用的设计
+- [路线图](docs/roadmap.md) — 各阶段里程碑和 MVP 范围
+- [Steward 产品设计 v2](docs/steward-product-design-v2.md) — worker 表数据结构、worker 与 session 关系、自动初始化流程、上下文复用、风险与插件扩展点
+- [新手部署教程](docs/新手部署教程.md) — 面向国内用户：发给 agent 的引导语、agent 前置清单、人工步骤、常见问题
+- [Steward 命令行与接口说明](steward/README.md) — CLI 命令、工单生命周期、会话复用、HTTP API
+- [Steward 设计迭代日志](docs/steward-迭代日志.md) — 三轮「挖痛点 → 改进」记录：新手首次部署、微信交互体验、上下文复用与故障边界
+- [worker 表草案](steward/config/workers.example.json) — 注册表 JSON 示例
+
+## 仓库结构
+
+```text
+docs/
+  architecture.md             详细系统设计
+  frontdesk-worker.md         v0.2 运行时模型：前台管家 + 后台 worker，以及踩坑记录
+  platform-matrix.md          渠道消息类型、权限和限制
+  research.md                 已有研究和可借鉴之处
+  roadmap.md                  里程碑与 MVP 范围
+examples/
+  agent-card.yaml             能力注册表示例
+  config.yaml                 调度器配置示例
+research/
+  README.md                   动态研究笔记（临时）
+  requirements.md             候选需求和用户故事
+  pain-points.md              踩到的痛点、临时办法、可能的修复
+  ideas.md                    小产品点子
+  prior-art.md                同类项目、亮点和教训
+  decisions.md                决策与理由
+  sources.md                  链接与参考资料
+steward/
+  steward.mjs                 CLI 入口（status / dispatch / run / sessions / serve…）
+  README.md                   命令行与接口说明
+  config/                     agents / workspaces / notify / workers.example.json
+  data/                       tickets.json、runs/ 日志、locks/ 工作区锁
+  lib/                        路由、会话扫描、执行器、工单账本、推送
+```
+
+`research/` 是草稿本，里面的条目一旦提炼进 `docs/` 或代码就应该删掉，所以这个目录会越来越小。见 [research/README.md](research/README.md)。
+`steward/data/` 下的运行数据（工单账本、worker 表）只存在本机，不随仓库提交。
+
+## 设计原则
+
+1. **聊天渠道只管传输，不管权限。** IM 平台只决定消息能不能进来；允许智能体做什么，由调度器说了算。
+2. **准入由宿主强制执行。** 一条消息或一份文档不能给自己授权。先用代码层面的白名单，再用模型做语义判断。
+3. **先观察，再自动。** `observe` 模式下，记录系统「本来会派给谁、本来会花多少」，什么都不执行。看过记录之后，再把规则升级到 `auto`。
+4. **工单比会话活得久。** 启动 worker 之前先把工作项落盘。崩溃后能恢复；永远不要把聊天会话当作唯一依据。
+5. **结构化任务书，不做黑盒提示词扩写。** 保留用户原话和验收标准，明确列出假设。
+6. **预算是硬上限。** 每张工单都有 token、时间、重试次数、并发数和金额上限。
+7. **一切可审计、可回放。** 事件只追加不修改；支持回放和分叉，方便排查问题。
+8. **本地优先。** 凭据、记忆和执行都留在你自己掌控的硬件上。
+
+## 路线图
+
+- **阶段 1（MVP）：** 一个渠道、静态智能体名片、手动 `/dispatch`、SQLite 工单账本、纯文本回复。
+- **阶段 2：** 意图分类、任务书编译器、语义路由、`observe` 模式、预算、一键批准、验收检查。
+- **阶段 3：** 多渠道延续、多模态输入、群聊支持、A2A Agent Card、GUI 智能体、能力自动发现。
+
+当前实际进度：
+
+- [x] v0.1 工作区/执行器注册表、确定性路由、工单账本
+- [x] v0.2 前台管家 + 后台 worker、会话复用（`--session` / `--fork`）、结果推送
+- [ ] v2 worker 表：领域岗位、职责范围、上下文复用策略（设计文档已完成）
+- [ ] 首次部署引导：从已有会话半自动生成 worker 实例
+- [ ] 插件系统：会话来源、推送通道、领域分类器可插拔（文档已留扩展位）
+
+完整路线图见 [docs/roadmap.md](docs/roadmap.md)。
+
+## 安全边界
+
+- `dispatch` 默认只建「待批准」工单，不执行、不花钱；`--detach` 才是明确要求执行。
+- 每个工单固定工作目录，不允许跨工作区。
+- 同一工作区默认串行（文件锁），确认文件不冲突才加 `--parallel`。
+- 超时只按 PID 定向结束进程树，不做无差别杀进程。
+- 推送失败不影响结果落账，`show <工单号>` 永远能查到。
+- 历史会话只读扫描；worker 表只存在本机 `steward/data/`，不随仓库提交。
+
+## 参与贡献
+
+这是一个早期的设计仓库，欢迎提 issue、聊设计。想动手实现某一块，请先开 issue，让范围保持小、架构保持统一。
+
+请不要提交任何凭据、token、私人聊天记录或客户数据。详细约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。

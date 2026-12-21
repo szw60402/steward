@@ -1,90 +1,87 @@
-# Architecture
+# 架构设计
 
-> Status: design draft. This document describes the intended runtime; it is not a description of
-> shipped code.
+> 状态：设计草稿。本文描述的是规划中的运行时，并不代表已经发布的代码。
 
-## 1. Goals and non-goals
+## 1. 目标与非目标
 
-### Goals
+### 目标
 
-- Let a user express a vague request in a chat app and have it routed to the right local agent.
-- Keep the human in control of permissions, budget, and irreversible actions.
-- Make every dispatch durable, auditable, and recoverable.
-- Work across heterogeneous agents (CLI, ACP, MCP, GUI) and heterogeneous chat channels.
-- Keep credentials and execution local by default.
+- 让用户在聊天软件里说一句模糊的需求，就能被路由给合适的本地智能体。
+- 权限、预算和不可逆操作始终由人掌控。
+- 每一次派发都持久记录、可审计、可恢复。
+- 兼容各种不同的智能体（CLI、ACP、MCP、GUI）和各种不同的聊天渠道。
+- 默认把凭据和执行留在本地。
 
-### Non-goals
+### 非目标
 
-- Training or hosting models.
-- Replacing the agent harness (Claude Code, Codex, DSH, OpenClaw, ...).
-- Reimplementing every chat adapter. Use cc-connect or OpenClaw where possible.
-- Becoming a general-purpose workflow engine. If a workflow is known up front, use a workflow tool.
+- 训练或托管模型。
+- 取代智能体执行框架（Claude Code、Codex、DSH、OpenClaw……）。
+- 重写每一个聊天适配器。能用 cc-connect 或 OpenClaw 就用它们。
+- 做成通用工作流引擎。如果流程事先就定好了，请用工作流工具。
 
-## 2. Domain model
+## 2. 领域模型
 
 ```text
-Source ──▶ Trigger ──▶ Thread
-                        │
-                        ▼
-                     Decision ──▶ Mandate
-                        │
-                        ▼
-                     Ticket ──▶ Assignment ──▶ Worker Session
-                        │
-                        ├── Events (append-only)
-                        ├── Artifacts
-                        └── Status
+来源 ──▶ 触发 ──▶ 对话线
+                    │
+                    ▼
+                  决策 ──▶ 授权凭据（Mandate）
+                    │
+                    ▼
+                  工单 ──▶ 派发记录 ──▶ worker 会话
+                    │
+                    ├── 事件（只追加）
+                    ├── 产物
+                    └── 状态
 ```
 
-### Profile
+### Profile（角色）
 
-A persistent specialist. It owns:
+长期存在的专家岗位。它拥有：
 
-- identity and display name
-- skills and example tasks
-- tools and MCP servers
-- modalities (text, image, audio, video, file)
-- working directory / workspace
-- permission policy
-- cost tier and concurrency limit
-- health check and authentication state
+- 身份标识和显示名称
+- 技能和示例任务
+- 工具和 MCP 服务器
+- 支持的输入形式（文本、图片、音频、视频、文件）
+- 工作目录 / 工作区
+- 权限策略
+- 成本档位和并发上限
+- 健康检查和登录鉴权状态
 
-### Session
+### Session（会话）
 
-A continuous conversation context for one profile. Sessions are cheap to create and safe to
-discard. A Ticket may use several Sessions over its lifetime.
+某个角色的一段连续对话上下文。会话创建成本低，丢掉也不可惜。一张工单在其生命周期里可以用好几个会话。
 
-### Ticket
+### Ticket（工单）
 
-The durable unit of work. A Ticket owns:
+持久的工作单元。一张工单拥有：
 
-- `goal`, `constraints`, `acceptance_criteria`, `deliverable`
-- `mandate`: who authorized it, under which policy version, with which scope
-- `assignments`: one or more dispatches to workers
-- `events`: append-only state changes
-- `artifacts`: files, links, diffs, reports
-- `status`: `open`, `running`, `blocked`, `review`, `done`, `cancelled`, `failed`
+- `goal`（目标）、`constraints`（约束）、`acceptance_criteria`（验收标准）、`deliverable`（交付物）
+- `mandate`（授权凭据）：谁授权的、依据哪个版本的策略、授权范围是什么
+- `assignments`（派发记录）：一次或多次派给 worker 的记录
+- `events`（事件）：只追加、不修改的状态变更
+- `artifacts`（产物）：文件、链接、diff、报告
+- `status`（状态）：`open`、`running`、`blocked`、`review`、`done`、`cancelled`、`failed`
 
-### Mandate
+### Mandate（授权凭据）
 
-An immutable authorization snapshot. It records:
+一份不可变的授权快照。它记录：
 
-- requester identity and channel
-- policy version
-- scope (workspace, tools, external actions)
-- strength (`explicit` or `inferred`)
-- matching rules
+- 请求人的身份和渠道
+- 策略版本
+- 授权范围（工作区、工具、对外操作）
+- 授权强度（`explicit` 明确授权 / `inferred` 推断授权）
+- 命中的规则
 
-When a closed Ticket resumes, the mandate is revalidated against the current policy. Weakening a
-rule can revoke a resumption.
+工单关闭后重新恢复时，会拿当前策略重新校验授权凭据。把某条规则收紧，可能会让恢复被拒绝。
 
-## 3. Layers
+## 3. 分层
 
-### 3.1 Channel layer
+### 3.1 渠道层
 
-Adapters for WeChat personal (ClawBot/iLink), WeCom, Feishu, DingTalk, and QQ.
+适配个人微信（ClawBot/iLink）、企业微信、飞书、钉钉和 QQ。
 
-Each adapter normalizes inbound content into a common envelope:
+每个适配器把收到的内容规整成统一的消息信封：
 
 ```json
 {
@@ -102,70 +99,67 @@ Each adapter normalizes inbound content into a common envelope:
 }
 ```
 
-Outbound rendering is capability-aware:
+发出去的回复要按渠道能力来渲染：
 
-- rich card if the channel supports it;
-- markdown if supported;
-- otherwise plain text with attachments;
-- never assume a button, thread, or edit API exists.
+- 渠道支持就用富卡片；
+- 支持 Markdown 就用 Markdown；
+- 否则用纯文本加附件；
+- 永远不要假定对方一定有按钮、话题串或消息编辑接口。
 
-### 3.2 Intake and admission
+### 3.2 接入与准入
 
-Two stages:
+分两步：
 
-1. **Deterministic fast path.** Allowlists, source rules, explicit mention, dedupe, rate limits.
-2. **Semantic slow path.** Only when the event is an inferred candidate and a rule allows it.
+1. **确定性快路径。** 白名单、来源规则、显式 @、去重、限流。
+2. **语义慢路径。** 只有在事件属于推断候选、且有规则允许时才走。
 
-Accept modes:
+准入模式：
 
-- `off`: ignore inferred work.
-- `observe`: evaluate and record `would_accept`, execute nothing.
-- `auto`: accept a positive assessment and create a Ticket.
+- `off`：忽略推断出来的工作。
+- `observe`：只评估并记录 `would_accept`，什么都不执行。
+- `auto`：评估通过就接受，并建一张工单。
 
-Explicit requests from allowed humans work in every mode.
+白名单里的人明确提出的请求，在任何模式下都会受理。
 
-Bots may produce inferred candidates only if listed. A bot can never create an explicit request or
-cancel a ticket.
+机器人只有在被列入名单时才能产生推断候选。机器人永远不能发起明确请求，也不能取消工单。
 
-### 3.3 Intent and Task Brief
+### 3.3 意图与任务书
 
-The router should ask at most three clarifying questions. If the request is still ambiguous but the
-risk is low, choose a default profile and state the assumption. If the risk is high, stop and ask.
+路由器最多问三个澄清问题。如果请求仍然含糊但风险不高，就选一个默认角色，并把假设写出来。如果风险高，就停下来问人。
 
-The Task Brief is a structured object, not an inflated prompt:
+任务书是一个结构化的对象，不是被吹胀的提示词：
 
 ```yaml
-goal: "Fix the slow deployment from yesterday"
+goal: "修好昨天那个很慢的部署"
 original_request: "..."
 context:
-  - "repo: acme/api"
-  - "deploy log: artifacts/deploy-2026-12-10.log"
+  - "仓库：acme/api"
+  - "部署日志：artifacts/deploy-2026-12-10.log"
 constraints:
-  - "Do not change the public API"
-  - "Keep the change under 200 lines"
+  - "不要改动公开 API"
+  - "改动控制在 200 行以内"
 acceptance:
-  - "Deployment completes in under 5 minutes locally"
-  - "Existing tests pass"
-deliverable: "A pull request with a short explanation"
+  - "本地部署能在 5 分钟内完成"
+  - "现有测试全部通过"
+deliverable: "一个附简短说明的 pull request"
 budget:
   max_tokens: 150000
   max_wall_minutes: 30
   max_retries: 2
 assumptions:
-  - "The slowdown is in the build step, not the database"
+  - "变慢的是构建步骤，不是数据库"
 ```
 
-Rules:
+规则：
 
-- preserve `original_request` verbatim;
-- never invent constraints or acceptance criteria;
-- list assumptions;
-- keep the brief short enough for a worker to read.
+- 原样保留 `original_request`；
+- 绝不凭空编造约束或验收标准；
+- 把假设一条条列出来；
+- 任务书要短，让 worker 读得完。
 
-### 3.4 Capability registry
+### 3.4 能力注册表
 
-Each Profile publishes an Agent Card. Start with a local YAML file; later support A2A Agent Cards
-and a registry.
+每个 Profile 发布一份 Agent Card。先用本地 YAML 文件，以后再支持 A2A Agent Card 和注册中心。
 
 ```yaml
 id: claude-code
@@ -189,144 +183,141 @@ health:
   timeout_seconds: 10
 ```
 
-The registry should also record:
+注册表还应该记录：
 
-- last successful run;
-- current queue depth;
-- auth state;
-- version;
-- known limitations.
+- 最近一次成功运行的时间；
+- 当前排队深度；
+- 登录鉴权状态；
+- 版本号；
+- 已知的局限。
 
-### 3.5 Router
+### 3.5 路由器
 
-Routing is two-stage:
+路由分两步：
 
-1. **Deterministic filters**
-   - Does the profile support the required modalities?
-   - Does the policy allow the required tools and paths?
-   - Is the profile healthy and authenticated?
-   - Is the cost tier within the ticket budget?
-   - Is concurrency available?
+1. **确定性筛选**
+   - 这个角色支持任务需要的输入形式吗？
+   - 策略允许使用所需的工具和路径吗？
+   - 这个角色健康、已登录吗？
+   - 成本档位在工单预算之内吗？
+   - 还有并发名额吗？
 
-2. **Semantic ranking**
-   - Match required skills against profile skills.
-   - Prefer recent success on similar tasks.
-   - Prefer the cheapest profile that clears a quality threshold.
-   - Tie-break by queue depth and latency.
+2. **语义排序**
+   - 把任务需要的技能和角色技能做匹配。
+   - 优先选最近在类似任务上成功过的。
+   - 优先选过得了质量门槛的最便宜角色。
+   - 并列时按排队深度和延迟来分先后。
 
-If no profile matches, return `no_capable_agent` and propose an install or a new skill. Do not
-silently fall back to the default agent.
+如果没有角色匹配，返回 `no_capable_agent`，并建议安装什么或新增什么技能。不要悄悄退回到默认智能体。
 
-### 3.6 Ticket ledger
+### 3.6 工单账本
 
-SQLite is enough for a single-user or small-team deployment.
+单用户或小团队用 SQLite 就够。
 
-Core tables:
+核心表：
 
 - `tickets`
 - `mandates`
 - `assignments`
-- `events` (append-only)
+- `events`（只追加）
 - `artifacts`
 - `profiles`
 - `policies`
 
-Write the intent before the side effect. On restart, replay `events` to reconstruct state. Retries
-create new assignments while preserving the ticket, workspace, and artifacts.
+先写意图，再做实际动作。重启时回放 `events` 重建状态。重试会新建派发记录，同时保留原来的工单、工作区和产物。
 
-### 3.7 Executors
+### 3.7 执行器
 
-Adapters for:
+适配器覆盖：
 
-- Claude Code (`claude -p`, print/JSON mode)
-- Codex (`codex exec`)
-- Gemini CLI (`gemini -p`)
-- DeepSeek Harness (`dsh`)
-- OpenClaw (gateway/subagent API)
+- Claude Code（`claude -p`，print/JSON 模式）
+- Codex（`codex exec`）
+- Gemini CLI（`gemini -p`）
+- DeepSeek Harness（`dsh`）
+- OpenClaw（gateway/subagent API）
 - Hermes
-- ACP agents
-- MCP tools
-- GUI agents via accessibility or computer-use APIs
+- ACP 智能体
+- MCP 工具
+- 通过无障碍接口或电脑操作 API 控制的 GUI 智能体
 
-Each assignment gets:
+每次派发都会拿到：
 
-- its own workspace or git worktree;
-- a scoped environment;
-- a timeout;
-- a budget;
-- a kill switch.
+- 自己的工作区或 git worktree；
+- 限定范围的环境变量；
+- 超时时间；
+- 预算；
+- 急停开关。
 
-### 3.8 Supervisor and verifier
+### 3.8 监督与验收
 
-The supervisor owns the loop:
+监督者负责这几个循环动作：
 
-- poll progress and heartbeat;
-- enforce timeout and budget;
-- retry transient failures;
-- switch profiles on repeated failure;
-- escalate to a human when the ticket is blocked or the action is irreversible;
-- run acceptance checks;
-- optionally ask a separate reviewer agent to verify.
+- 轮询进度和心跳；
+- 执行超时和预算限制；
+- 对临时性失败重试；
+- 反复失败时换角色；
+- 工单卡住或操作不可逆时升级给人工；
+- 跑验收检查；
+- 可选地请一个独立的审阅智能体来复核。
 
-Never accept "done" from the worker alone. Acceptance criteria belong to the ticket.
+永远不要只听 worker 说一句「做完了」就信。验收标准属于工单。
 
-### 3.9 Reply renderer
+### 3.9 回复渲染器
 
-Render the result for the originating channel:
+把结果渲染回来源渠道：
 
-- short summary first;
-- link to the full ticket;
-- attachments when supported;
-- one-tap actions (`approve`, `reject`, `reassign`, `stop`).
+- 先给简短摘要；
+- 附完整工单的链接；
+- 渠道支持就带附件；
+- 提供一键操作（`approve` 批准、`reject` 拒绝、`reassign` 改派、`stop` 停止）。
 
-Default to silence unless the ticket is done, blocked, or needs a decision.
+默认保持安静，只在工单完成、卡住或需要做决定时才说话。
 
-## 4. Cost control
+## 4. 成本控制
 
-- Route and admit with a cheap model or deterministic rules.
-- Compile briefs and verify results with a strong model.
-- Give every ticket a hard budget: tokens, wall time, retries, concurrency, money.
-- Prefer subscription-backed agents for heavy work; use API calls for light work.
-- Summarize handoffs; do not pass full transcripts.
-- Deduplicate events and make dispatch idempotent.
-- Start in `observe` mode and review the projected cost before enabling `auto`.
-- Keep replies short. Attention is a budget too.
+- 用便宜的模型或确定性规则来做路由和准入。
+- 用强的模型来编译任务书和验收结果。
+- 每张工单都设硬预算：token、实际耗时、重试次数、并发数、金额。
+- 重活优先用订阅制的智能体；轻活再用 API 调用。
+- 交接时用摘要，不要把完整对话记录传过去。
+- 事件去重，派发做成幂等。
+- 先开 `observe` 模式，看过预计花费后再启用 `auto`。
+- 回复要短。注意力也是一种预算。
 
-## 5. Security
+## 5. 安全
 
-- Host-enforced admission. Message content cannot grant permission.
-- Least privilege for every profile.
-- Separate OS users or containers for untrusted work.
-- Isolate credentials; never pass provider keys to a worker that does not need them.
-- Treat prompt injection as expected input.
-- Require human approval for irreversible actions: external sends, purchases, deletions,
-  production changes, merges.
-- Keep an append-only audit log with policy versions.
-- Provide a global kill switch.
+- 准入由宿主强制执行。消息内容不能授予权限。
+- 每个角色都遵循最小权限原则。
+- 不可信的工作放到单独的操作系统用户或容器里跑。
+- 隔离凭据；不需要用密钥的 worker 就不要给它。
+- 把提示词注入当作预期内的输入。
+- 不可逆操作必须人工批准：对外发送、购买、删除、改生产环境、合并代码。
+- 保留带策略版本的只追加审计日志。
+- 提供全局急停开关。
 
-## 6. Deployment
+## 6. 部署
 
-Start as a single local process:
+先做成一个本地进程：
 
 ```text
 stewardd
-  ├── channel adapters (reuse cc-connect/OpenClaw)
-  ├── SQLite ledger
-  ├── profile registry (YAML)
-  ├── router
-  └── executor adapters
+  ├── 渠道适配器（复用 cc-connect/OpenClaw）
+  ├── SQLite 账本
+  ├── 角色注册表（YAML）
+  ├── 路由器
+  └── 执行器适配器
 ```
 
-Later:
+以后：
 
-- split the dispatcher from the channel gateway;
-- add a web control plane;
-- add a hosted mode with per-tenant isolation.
+- 把调度器和渠道网关拆开；
+- 加一个网页控制台；
+- 加托管模式，按租户隔离。
 
-## 7. Open questions
+## 7. 待定的问题
 
-- How much of cc-connect/OpenClaw should be reused vs. reimplemented?
-- Should the first runtime be TypeScript, Go, or Python?
-- How should cross-channel ticket continuity work when the channels have different identity models?
-- When is A2A worth the overhead for local agents?
-- How do we evaluate routing quality without a labeled dataset?
+- cc-connect/OpenClaw 哪些该复用、哪些该自己重写？
+- 第一版运行时用 TypeScript、Go 还是 Python？
+- 各渠道的身份体系不一样，跨渠道的工单延续该怎么做？
+- 对本地智能体来说，A2A 的复杂度值不值得？
+- 没有标注数据集的情况下，怎么评估路由质量？

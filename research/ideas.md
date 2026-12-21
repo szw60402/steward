@@ -1,56 +1,56 @@
-# Small ideas
+# 小点子
 
-Product ideas and clever touches. Effort: S = hours, M = days, L = weeks.
+产品点子和小巧思。工作量：S = 几小时，M = 几天，L = 几周。
 
-| ID | Idea | Why it is nice | Effort | Status |
+| ID | 点子 | 好在哪 | 工作量 | 状态 |
 |---|---|---|---|---|
-| I01 | One-tap approval | Reply `1` to approve, `2` to reject, `3` to reassign; no web UI needed | S | seed |
-| I02 | Capability cards in chat | `/agents` shows what each profile can do, cost tier, queue, last success | S | seed |
-| I03 | "Would dispatch" log | In observe mode, show the chosen profile and estimated cost before enabling auto | S | seed |
-| I04 | Ticket replay/fork | Replay the event stream; fork to try a different profile | M | seed |
-| I05 | Shadow execution | Run a speculative task in an isolated worktree, deliver only after human promote | M | seed |
-| I06 | Capability gap detection | "No profile can edit video; install X or add a skill to Y" | M | seed |
-| I07 | Cross-channel continuity | Start in WeChat, review a card in Feishu, approve in DingTalk | L | seed |
-| I08 | Budget traffic light | Show estimated cost/time before dispatch; ask above a threshold | S | seed |
-| I09 | Silent mode | Only speak when done, blocked, or a decision is needed | S | seed |
-| I10 | Task templates | Turn a repeated request into a routine with the same brief and acceptance | M | seed |
-| I11 | Agent health pulse | Check login, quota, version, dependencies before dispatch | S | seed |
-| I12 | Acceptance as code | The ticket carries a command or script that must pass | M | seed |
-| I13 | Reviewer profile | A separate read-only profile verifies the worker's result | M | seed |
-| I14 | Failure escalation ladder | Retry → switch profile → split task → ask human, with a hard cap | M | seed |
-| I15 | Handoff bundle | A compact package: goal, context paths, prior attempts, acceptance | M | seed |
-| I16 | Artifact manifest | Every ticket lists files, links, diffs, and where they live | S | seed |
-| I17 | Semantic dedupe | Hash the normalized intent so repeated requests reuse a ticket | M | seed |
-| I18 | Agent scorecard | Track success rate, median time, cost, and common failure modes per profile | M | seed |
-| I19 | Policy simulator | "If I tighten this rule, which open tickets are affected?" | M | seed |
-| I20 | Weekly cost report | Which profiles and tasks consumed the most; what could be cheaper | S | seed |
-| I21 | Local triage model | Use a small local model for classification and dedupe | M | seed |
-| I22 | Human takeover | A ticket can hand control to a person with full context | S | seed |
-| I23 | Kill switch scopes | Stop one ticket, one profile, one channel, or everything | S | seed |
-| I24 | Reply style per channel | WeChat short text, Feishu card, DingTalk approval card, QQ plain text | S | seed |
-| I25 | Group policy presets | "Mention only", "allowlist only", "quiet hours" | M | seed |
-| I26 | Bot-to-bot relay | Let two profiles exchange a short thread, with a turn cap | M | seed |
-| I27 | Agent Card import/export | Export local profiles as A2A-style cards; import a remote card | L | seed |
-| I28 | Ticket dependency graph | A ticket can block on another; show the DAG in chat | L | seed |
-| I29 | "Why this agent?" | One-line explanation of the routing decision, stored with the ticket | S | seed |
-| I30 | Dry-run mode | Compile the brief and show the plan without creating a ticket | S | seed |
-| I31 | Confidence display | Show intent confidence and what would raise it | S | seed |
-| I32 | Assumption list | Every brief lists assumptions; the user can correct one with a reply | S | seed |
-| I33 | Artifact preview | Send a screenshot/diff preview before asking for approval | M | seed |
-| I34 | Resume from checkpoint | Long tasks report a checkpoint and can resume after a crash | M | seed |
-| I35 | "Needs login" ticket | Auth failures become actionable tickets, not silent errors | S | seed |
-| I36 | Cost-aware profile ladder | Try the cheap profile first; escalate only if acceptance fails | M | seed |
-| I37 | Nightly cleanup | Close stale tickets, archive artifacts, report unresolved blockers | S | seed |
-| I38 | Local-only mode | No cloud calls except the model provider; all state stays local | M | seed |
-| I39 | Escape hatch | A single message that stops the current ticket and returns control | S | seed |
-| I40 | Feedback loop | After a ticket, ask one question: "Was this the right agent?" | S | seed |
+| I01 | 一键批准 | 回 `1` 批准、`2` 拒绝、`3` 改派，不用做网页界面 | S | seed |
+| I02 | 聊天里看能力名片 | `/agents` 显示每个角色会什么、成本档位、排队情况、上次成功时间 | S | seed |
+| I03 | 「本来会派给谁」日志 | 观察模式下先展示选中的角色和预计花费，再决定是否开启自动 | S | seed |
+| I04 | 工单回放/分叉 | 回放事件流；分叉出去换个角色试试 | M | seed |
+| I05 | 影子执行 | 在隔离的 worktree 里试跑一个任务，人工确认后再交付 | M | seed |
+| I06 | 能力缺口检测 | 「没有角色能剪视频；装一个 X，或者给 Y 加个技能」 | M | seed |
+| I07 | 跨渠道延续 | 在微信发起，在飞书看卡片，在钉钉批准 | L | seed |
+| I08 | 预算红绿灯 | 派发前先显示预计花费/耗时；超过阈值就询问 | S | seed |
+| I09 | 安静模式 | 只在完成、卡住或需要决定时开口 | S | seed |
+| I10 | 任务模板 | 把反复提的需求变成例行任务，沿用同一份任务书和验收标准 | M | seed |
+| I11 | 智能体健康检查 | 派发前检查登录、配额、版本和依赖 | S | seed |
+| I12 | 验收即代码 | 工单带一条必须通过的检查命令或脚本 | M | seed |
+| I13 | 审阅角色 | 一个独立的只读角色来复核 worker 的结果 | M | seed |
+| I14 | 失败升级阶梯 | 重试 → 换角色 → 拆任务 → 问人，并设硬性上限 | M | seed |
+| I15 | 交接包 | 一份紧凑的资料包：目标、上下文路径、之前的尝试、验收标准 | M | seed |
+| I16 | 产物清单 | 每张工单列出文件、链接、diff 以及它们放在哪 | S | seed |
+| I17 | 语义去重 | 对规整后的意图做哈希，重复请求直接复用已有工单 | M | seed |
+| I18 | 智能体成绩单 | 按角色统计成功率、中位耗时、花费和常见失败模式 | M | seed |
+| I19 | 策略模拟器 | 「如果我把这条规则收紧，哪些未完成的工单会受影响？」 | M | seed |
+| I20 | 每周花费报告 | 哪些角色和任务最花钱；哪里能更省 | S | seed |
+| I21 | 本地分诊模型 | 用一个小型的本地模型做分类和去重 | M | seed |
+| I22 | 人工接管 | 工单可以把控制权连同完整上下文交给一个人 | S | seed |
+| I23 | 急停范围 | 停一张工单、一个角色、一个渠道，或者全部停掉 | S | seed |
+| I24 | 按渠道定制回复风格 | 微信短文本、飞书卡片、钉钉审批卡片、QQ 纯文本 | S | seed |
+| I25 | 群策略预设 | 「仅 @ 时响应」「仅白名单」「免打扰时段」 | M | seed |
+| I26 | 机器人互相接力 | 让两个角色来回聊一小段，并限制轮数 | M | seed |
+| I27 | Agent Card 导入/导出 | 把本地角色导出成 A2A 风格的名片；导入远端名片 | L | seed |
+| I28 | 工单依赖图 | 一张工单可以等另一张完成；在聊天里展示依赖图 | L | seed |
+| I29 | 「为什么选它？」 | 一句话说明路由理由，存进工单 | S | seed |
+| I30 | 预演模式 | 编译出任务书并展示计划，但不建工单 | S | seed |
+| I31 | 置信度展示 | 显示意图识别的置信度，以及怎么才能提高它 | S | seed |
+| I32 | 假设清单 | 每份任务书都列明假设；用户回一句就能改掉其中一条 | S | seed |
+| I33 | 产物预览 | 请求批准前先发一张截图或 diff 预览 | M | seed |
+| I34 | 断点续跑 | 长任务上报检查点，崩溃后可以接着跑 | M | seed |
+| I35 | 「需要登录」工单 | 鉴权失败变成一张能处理的工单，而不是静默报错 | S | seed |
+| I36 | 成本阶梯 | 先试便宜的角色；验收不过再往上换 | M | seed |
+| I37 | 夜间清理 | 关闭过期的工单、归档产物、汇报没解决的阻塞 | S | seed |
+| I38 | 纯本地模式 | 除了模型服务商，不调任何云端；所有状态留在本地 | M | seed |
+| I39 | 逃生出口 | 发一句话就能停掉当前工单并把控制权拿回来 | S | seed |
+| I40 | 反馈闭环 | 工单结束后问一句：「这次选对智能体了吗？」 | S | seed |
 
-## Filter
+## 筛选标准
 
-Before adding an idea, ask:
+加一个新点子之前，先问自己：
 
-1. Does it reduce a real pain in `pain-points.md`?
-2. Does it make the system more trustworthy, cheaper, or easier to understand?
-3. Can it be tested with one or two real tasks?
+1. 它能解决 `pain-points.md` 里的一个真实痛点吗？
+2. 它能让系统更可信、更省钱，或者更好懂吗？
+3. 能用一两个真实任务测出来吗？
 
-If the answer is no to all three, leave it in the inbox.
+如果三条都是「不能」，就先留在收件箱里。

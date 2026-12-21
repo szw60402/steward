@@ -1,152 +1,119 @@
-# Front desk + async workers (runtime model v0.2)
+# 前台管家 + 后台异步 worker（v0.2 运行时模型）
 
-> Status: implemented as the local reference runtime (2026-12-16). This document records the
-> design, the evidence behind it, and the pitfalls found while running it on a real WeChat bridge.
+> 状态：已作为本地参考运行时实现（2026-12-16）。本文记录这套设计、背后的依据，以及在一个真实的微信桥上跑起来后踩到的坑。
 
-## 1. Why this model
+## 1. 为什么用这个模型
 
-The first steward prototype worked, but the user experience had two concrete failures:
+第一版 Steward 原型能跑通，但用户体验上有两个很具体的毛病：
 
-- **Slow replies.** Every request — even "where are we at?" — ran inside one long tool loop and
-  only answered at the end.
-- **One thunderous final message.** Progress was buffered and dumped in a single long reply.
+- **回复慢。** 每个请求——哪怕只是问一句「现在进展到哪了」——都要塞进一个很长的工具调用循环里，直到最后才回答。
+- **最后憋出一大段话。** 中间过程全攒着，最后一口气甩出一条长回复。
 
-At the same time the personal assistant ran as one long-lived chat session. It was reset after
-30 minutes of inactivity to stop context bloat, which also threw away useful continuity. Heavy
-work (reading large files, coding, searching) was executed inside the same session, so its
-context grew quickly and every turn re-uploaded the whole history.
+与此同时，个人助理是一个长期常驻的聊天会话。为了防止上下文越滚越大，闲置 30 分钟就会重置——但这同时也把有用的对话连续性给扔了。重活（读大文件、写代码、搜索）也放在同一个会话里执行，导致上下文涨得飞快，每一轮都要把整段历史重新上传一遍。
 
-The v0.2 model separates the two jobs:
+v0.2 模型把这两类活拆开：
 
 ```text
-                 lightweight: chat, confirmation, short answers
-   user ──▶ Front desk (steward session) ─────────────────────────────▶ reply in 1-3 sentences
+                 轻量：闲聊、确认、简短回答
+   用户 ──▶ 前台管家（steward 会话）───────────────────────────▶ 1~3 句内回复
                  │
-                 │ heavy / multi-step / long-running
+                 │ 重活 / 多步骤 / 耗时任务
                  ▼
-            dispatch (ticket ledger, durable)
+            派发（工单账本，持久保存）
                  │
                  ▼  detached worker-runner
-            Worker session  ──▶  claude -p (new | resume | fork)
-                 │                in workspace, own context window
+            worker 会话  ──▶  claude -p（新开 | 继续 | 分叉）
+                 │              在工作区里跑，独立上下文窗口
                  │
-                 ├─▶ result stored on ticket + run log
-                 └─▶ short push message back to the chat channel
+                 ├─▶ 结果写入工单 + 运行日志
+                 └─▶ 往聊天渠道推一条短消息
 ```
 
-The front desk never blocks on heavy work. It answers immediately with a ticket id and the worker
-pushes the outcome when it finishes.
+前台管家永远不会被重活堵住。它马上回一个工单号，等 worker 干完活再主动推送结果。
 
-## 2. Front-desk rules
+## 2. 前台管家守则
 
-1. **Fast path stays in the front desk.** Chit-chat, acknowledgement, simple questions, looking up
-   something already known, small reads (< ~30 seconds) → answer directly, 1–3 sentences.
-2. **Heavy work is delegated immediately.** Anything that reads large files/logs, searches across
-   many sources, edits code, runs commands, or takes more than ~30 seconds / two steps →
-   `dispatch ... --detach` and nothing else.
-3. **No silent waiting.** The front desk replies `已派给 worker #T-xxxx` and ends the turn.
-4. **Explicit vs. ambiguous.** A clear request is dispatched without a second confirmation.
-   Ambiguous, destructive, or external-side-effect actions ask one short question first.
-5. **The front desk keeps its own context thin.** It never reads large files or long tool output.
-   It reads ticket summaries only. This is what makes relying on auto-compaction safe.
+1. **快路径留在前台。** 闲聊、确认、简单问题、查已经知道的事、很小的读取（30 秒以内）→ 直接回答，1~3 句。
+2. **重活立刻转派。** 任何要读大文件/大日志、跨多个来源搜索、改代码、跑命令，或者超过约 30 秒 / 两步以上的事 → 直接 `dispatch ... --detach`，别的都不做。
+3. **不闷头干等。** 前台回一句 `已派给 worker #T-xxxx` 就结束这一轮。
+4. **明确 vs 含糊。** 说清楚的需求直接派，不用再确认一遍。含糊的、破坏性的、或会产生外部副作用的操作，先问一个简短的问题。
+5. **前台自己的上下文要薄。** 它不读大文件，也不读很长的工具输出，只看工单摘要。正因为这样，才敢依赖自动压缩。
 
-## 3. Workers
+## 3. Worker
 
-A worker is a normal `claude -p` process with `--output-format json`, started detached from the
-workspace recorded on the ticket. It has its own context window, session id, timeout, and log.
+worker 就是一个普通的 `claude -p` 进程，带 `--output-format json`，以 detached 方式在工单记录的工作区里启动。它有自己的上下文窗口、会话 id、超时时间和日志。
 
-### Session reuse
+### 会话复用
 
-Workers can reuse past conversations in three ways:
+worker 有三种方式复用过去的对话：
 
-| Mode | Command | When |
+| 模式 | 命令 | 什么时候用 |
 |---|---|---|
-| `new` | (default) | Independent task; fresh context + Task Brief |
-| `resume` | `--resume <session-id>` | The task is a direct continuation of that exact window |
-| `fork` | `--resume <session-id> --fork-session` | Continue from a window's context without mutating the original |
+| `new` | （默认） | 独立任务；全新上下文 + 任务书 |
+| `resume` | `--resume <session-id>` | 这个任务就是接着那个对话窗口往下做 |
+| `fork` | `--resume <session-id> --fork-session` | 借用那个窗口的上下文继续，但不改动原窗口 |
 
-Past windows are discoverable from two local sources:
+过去的对话窗口可以从两个本地来源扫到：
 
-- **cc-connect session index** (`~/.cc-connect/sessions/*.json`) — every chat window (`s14`, …)
-  with its `agent_session_id`, first user message, message count, last activity.
-- **Claude Code transcripts** (`~/.claude/projects/<cwd-slug>/<uuid>.jsonl`) — raw sessions per
-  working directory, with title, size, and last modified time.
+- **cc-connect 会话索引**（`~/.cc-connect/sessions/*.json`）——每个聊天窗口（`s14`……），带 `agent_session_id`、第一条用户消息、消息数、最近活跃时间。
+- **Claude Code 原始记录**（`~/.claude/projects/<cwd-slug>/<uuid>.jsonl`）——按工作目录存的原始会话，带标题、大小和最近修改时间。
 
-**Rule of thumb:** default to a new worker with a compact Task Brief. Resume only when the task
-truly depends on that window's context, and prefer `fork` when you do not want to alter it.
-Resuming a large/stale window reintroduces its bloat and latency — and may exceed a provider's
-request-body limit before compaction can run.
+**经验法则：** 默认新开一个 worker，给它一份简短的任务书。只有任务确实依赖那个窗口的上下文时才 resume；不想改动原窗口时优先用 `fork`。恢复一个又大又旧的窗口会把臃肿和延迟一起带回来——还可能在压缩来得及触发之前就撑爆服务商的请求体上限。
 
-### Parallelism and isolation
+### 并行与隔离
 
-- Tickets can carry a `parent` id; a large project is split into child tickets executed by
-  multiple workers.
-- The reference runtime takes a per-workspace lock: only one writing worker per workspace at a
-  time. `--parallel` overrides it for tasks whose file sets do not overlap.
-- Tickets in different workspaces are independent and can run concurrently.
-- The ledger file is protected by a lock file because detached workers update it concurrently.
+- 工单可以带 `parent`（父工单）id；大项目拆成子工单，由多个 worker 分别执行。
+- 参考运行时按工作区加锁：同一时间一个工作区只允许一个写文件的 worker。`--parallel` 可以覆盖这条规则，用于文件集合不重叠的任务。
+- 不同工作区的工单互相独立，可以同时跑。
+- 账本文件用锁文件保护，因为 detached worker 会并发更新它。
 
-### Delivery
+### 结果送达
 
-The detached runner writes the result to the ticket and calls `cc-connect send` with a short
-summary (≤ 700 chars) when done. If the push fails, the ticket still holds the full result and
-log — the front desk can always `show <ticket>`.
+detached 的 runner 干完活后把结果写进工单，再调 `cc-connect send` 推一条短摘要（不超过 700 字）。如果推送失败，工单里仍然存着完整结果和日志——前台随时可以 `show <ticket>`。
 
-## 4. Context management: auto-compact vs. idle reset
+## 4. 上下文管理：自动压缩 vs 空闲重置
 
-**Question:** if Claude Code compacts automatically, can the 30-minute idle reset be removed?
+**问题：** 如果 Claude Code 自己会压缩，那 30 分钟空闲重置能不能去掉？
 
-**Answer:** yes, with caveats — and only when the front-desk session stays thin.
+**回答：** 可以，但有前提——而且只有当前台会话保持得很薄的时候才安全。
 
-What is true today (verified 2026-12-16 against Claude Code 2.1.251):
+截至目前的实际情况（2026-12-16 对照 Claude Code 2.1.251 验证）：
 
-- Auto-compaction is built into Claude Code, on by default (`autoCompactEnabled: true`). It
-  applies to every Claude Code session, including the one bridged by cc-connect.
-- On 2.1.251 its default trigger is derived from the model's context window (~967K tokens on a
-  1M-window model). Settings/environment can lower it: `autoCompactWindow` /
-  `--autocompact` / `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (100K–1M tokens).
-- Compaction is token-based. **Third-party API gateways can impose a byte-based request-body
-  limit that trips first.** Observed failure: a long-running homework session grew to ~42 MB of
-  history (many screenshots/PDF chunks/tool dumps) and every request was rejected with
-  `400 Exceeded limit on max bytes to request body : 16777216` (16 MB, Alibaba DashScope)
-  *before* auto-compaction ever fired. The session appeared "full" and could not continue.
-- Compaction replaces history with a summary. Fine-grained decisions survive only if they are
-  written to durable places (ticket ledger, repo files, CLAUDE.md/memory).
+- 自动压缩是 Claude Code 内置的，默认开启（`autoCompactEnabled: true`）。它对所有 Claude Code 会话都生效，包括通过 cc-connect 桥接的那个。
+- 在 2.1.251 上，默认触发阈值按模型的上下文窗口算（1M 窗口模型大约是 967K token）。可以通过设置或环境变量调低：`autoCompactWindow` / `--autocompact` / `CLAUDE_CODE_AUTO_COMPACT_WINDOW`（100K–1M token）。
+- 压缩是按 token 算的。**第三方 API 网关可能按字节限制请求体大小，而且会先撞上。** 实际遇到的故障：一个跑了很久的作业会话涨到约 42 MB 历史（大量截图、PDF 分块、工具输出），之后每个请求都被拒：`400 Exceeded limit on max bytes to request body : 16777216`（16 MB，阿里云 DashScope），*这发生在自动压缩触发之前*。这个会话看起来就是「满了」，没法继续。
+- 压缩是用一段摘要替换历史。细粒度的决定只有在写进了持久位置（工单账本、仓库文件、CLAUDE.md/记忆）才能保住。
 
-Therefore:
+所以：
 
-1. **Remove the idle reset** (`reset_on_idle_mins = 0`). Continuity is valuable; the front desk's
-   own turns are tiny, so its window grows slowly.
-2. **Lower the auto-compact window** (e.g. 400K tokens) so compaction fires earlier — keeps
-   latency low and leaves headroom before byte limits.
-3. **Keep durable state outside the model context:** ticket ledger, run logs, Task Briefs.
-4. **Don't let one session accumulate media/tool dumps:** that is the worker's job, in its own
-   isolated session, and oversized outputs stay in the ticket/log, not in the front desk.
+1. **去掉空闲重置**（`reset_on_idle_mins = 0`）。连续性很值钱；前台自己每轮的内容很少，窗口涨得很慢。
+2. **调低自动压缩窗口**（比如 400K token），让压缩更早触发——延迟更低，也能在撞到字节上限之前留出余量。
+3. **把持久状态放在模型上下文之外：** 工单账本、运行日志、任务书。
+4. **别让同一个会话堆积媒体文件和工具输出：** 那是 worker 在它自己隔离的会话里该干的事，超大的输出留在工单和日志里，不进前台。
 
-## 5. Pitfalls observed or expected
+## 5. 已遇到或预期会遇到的坑
 
-| # | Pitfall | Mitigation |
+| # | 坑 | 应对 |
 |---|---|---|
-| 1 | Orchestrator-worker amplifies tokens (~4× single agent; Anthropic's research system ~15× chat) | Delegate only genuinely heavy/independent work; keep front desk cheap |
-| 2 | Vague delegations produce duplicated or missed work | Task Brief preserves the original request verbatim + acceptance criteria |
-| 3 | Orchestrator drift (re-dispatching done work) | Ticket ledger is the single source of truth; front desk checks `tickets --open` |
-| 4 | Token-based auto-compact vs. byte-based provider limits | Earlier compaction window + thin front desk + offload big reads |
-| 5 | Auto-compact summary loses detail | Durable tickets/logs; restart from files, not memory |
-| 6 | Resumed old windows are bloated or stale | Prefer `new`; `fork` when branching; check session size/mtime first |
-| 7 | Two workers edit the same workspace | Per-workspace lock by default; `--parallel` only for disjoint files |
-| 8 | Detached worker dies on reboot/crash | Ticket shows `queued`/`running` with pid/staleness; re-run or inspect log |
-| 9 | Push notification fails (bridge momentarily down) | Result always saved on ticket/log; `show` retrieves it |
-| 10 | Concurrent ledger writes lose tickets | File lock around read-modify-write; atomic rename |
-| 11 | Worker runs with bypassPermissions | Workspace-scoped dispatch, explicit ambiguity check, kill switch via PID/timeout, no secrets in briefs |
-| 12 | Prompt injection via untrusted content in worker context | Host-enforced policy; workers are scoped to their workspace |
-| 13 | "Very large project" split has tight coupling | Parallelise only independent subtasks; coupled work stays in one worker |
-| 14 | Cost invisible until the end | Record `total_cost_usd` from `--output-format json` on each ticket |
+| 1 | 编排者-工人模式会放大 token 消耗（大约是单智能体的 4 倍；Anthropic 的研究系统约为聊天的 15 倍） | 只派真正重且独立的工作；前台保持轻量 |
+| 2 | 任务交代得含糊，会导致重复劳动或漏做 | 任务书原样保留用户请求 + 验收标准 |
+| 3 | 编排者跑偏（把已经做完的事又派一遍） | 工单账本是唯一依据；前台查 `tickets --open` |
+| 4 | 按 token 的自动压缩 vs 按字节的服务商上限 | 提前压缩窗口 + 前台保持薄 + 大读取交给 worker |
+| 5 | 自动压缩摘要会丢细节 | 持久化工单/日志；从文件恢复，不靠记忆 |
+| 6 | 恢复的旧窗口又肿又旧 | 优先 `new`；分叉时用 `fork`；先看会话大小和修改时间 |
+| 7 | 两个 worker 改同一个工作区 | 默认按工作区加锁；只有文件互不重叠才用 `--parallel` |
+| 8 | detached worker 因重启/崩溃死掉 | 工单会显示 `queued`/`running` 和 pid/停滞标记；重新跑或看日志 |
+| 9 | 推送通知失败（桥接服务刚好挂了） | 结果永远保存在工单/日志里；用 `show` 取回 |
+| 10 | 并发写账本导致工单丢失 | 读-改-写全程文件锁；原子重命名 |
+| 11 | worker 以 bypassPermissions 运行 | 派发限定在工作区内，含糊时必须先问，按 PID/超时急停，任务书里不放密钥 |
+| 12 | worker 上下文里不可信内容带来的提示词注入 | 宿主强制执行策略；worker 被限定在自己的工作区里 |
+| 13 | 「超大项目」拆分时各部分耦合很紧 | 只并行互不依赖的子任务；耦合的工作留在一个 worker 里 |
+| 14 | 成本到结束才看得见 | 每张工单记录 `--output-format json` 返回的 `total_cost_usd` |
 
-## 6. Open questions
+## 6. 待定的问题
 
-- Automatic acceptance checks after a worker finishes (reviewer pass, tests, artifact diff).
-- Retry / reassign policy when a worker fails or times out.
-- Whether the front desk should classify tasks with a deterministic rule set or a cheap model.
-- Cross-channel worker pools (feishu + wechat sharing one ticket ledger).
-- Worker heartbeat streaming so the chat can show a one-line progress update without front-desk
-  tool calls.
+- worker 完成后自动跑验收检查（审阅一轮、跑测试、看产物 diff）。
+- worker 失败或超时后的重试 / 改派策略。
+- 前台该用确定性规则集还是便宜的模型来分类任务。
+- 跨渠道的 worker 池（飞书 + 微信共用一个工单账本）。
+- worker 心跳流式上报，让聊天里能显示一行进度，而不必前台去调工具。

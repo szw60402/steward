@@ -25,7 +25,7 @@ function loadNotifyConfig() {
 
 export function notifyUser(message) {
   const cfg = loadNotifyConfig();
-  if (!cfg.enabled) return { sent: false, reason: "disabled" };
+  if (!cfg.enabled) return { sent: false, reason: "推送已关闭" };
   if (!existsSync(cfg.run_js)) return { sent: false, reason: `cc-connect run.js 不存在：${cfg.run_js}` };
   const text = String(message || "").slice(0, cfg.max_chars);
   const result = spawnSync(process.execPath, [cfg.run_js, "send", "--stdin"], {

@@ -1,71 +1,66 @@
-# Requirements (candidate)
+# 需求（候选）
 
-> Status: pre-implementation. These are candidates, not commitments. Move accepted items into
-> `docs/` or an issue, then remove them here.
+> 状态：实现前。这些只是候选，不是承诺。被接受的条目搬进 `docs/` 或 issue，然后从这里删掉。
 
-## User stories
+## 用户故事
 
-- **US1:** As a user on my phone, I send a vague request in WeChat and Steward figures out what
-  kind of work it is.
-- **US2:** As a user, I do not want to choose between Claude Code, Codex, Gemini, or DSH for every
-  task.
-- **US3:** As a user, I want to see what Steward *would* do before it is allowed to act.
-- **US4:** As a user, I want to approve an irreversible action with one short reply.
-- **US5:** As a user, I want a task to survive an agent crash, a terminal restart, or a model
-  switch.
-- **US6:** As a user, I want to start a task in WeChat, review it in Feishu, and approve it in
-  DingTalk without losing context.
-- **US7:** As a user, I want to know what a task cost and why it chose that agent.
-- **US8:** As a user, I want a single command that stops everything.
+- **US1：** 我在手机上用微信发一句模糊的需求，Steward 能分辨出这是哪类活。
+- **US2：** 我不想每做个任务都要在 Claude Code、Codex、Gemini、DSH 里挑一遍。
+- **US3：** 在允许 Steward 真正动手之前，我想先看看它*打算*怎么做。
+- **US4：** 不可逆的操作，我想回一句简短的话就能批准。
+- **US5：** 智能体崩了、终端重启了，或者换了模型，我的任务也不能丢。
+- **US6：** 我想在微信里发起任务，在飞书里看，在钉钉里批准，上下文一路不丢。
+- **US7：** 我想知道一个任务花了多少，以及为什么选了那个智能体。
+- **US8：** 我想要一条命令就能把所有事情停掉。
 
-## Requirements
+## 需求清单
 
-| ID | Requirement | Why | Priority | Status |
+| ID | 需求 | 为什么 | 优先级 | 状态 |
 |---|---|---|---|---|
-| R01 | One entry point across channels | The user should not remember which app maps to which agent | P0 | seed |
-| R02 | Normalize inbound messages into a common envelope | The core should not depend on platform JSON | P0 | seed |
-| R03 | Classify intent and risk | Routing needs to know what kind of task this is | P0 | seed |
-| R04 | Ask at most three clarifying questions | Too many questions defeats the purpose | P0 | seed |
-| R05 | Compile a structured Task Brief | A worker needs goal, context, constraints, acceptance | P0 | seed |
-| R06 | Maintain a capability registry of profiles | Routing needs to know who can do what | P0 | seed |
-| R07 | Apply deterministic filters before semantic ranking | Permissions and availability should not be model guesses | P0 | seed |
-| R08 | Rank candidates by skill, cost, health, and queue | The cheapest capable agent should usually win | P0 | seed |
-| R09 | Persist a durable Ticket ledger | Sessions are disposable; work is not | P0 | seed |
-| R10 | Isolate each assignment in a workspace/worktree | Prevent cross-task contamination | P0 | seed |
-| R11 | Provide an observe mode | Trust must be earned before autonomy | P0 | seed |
-| R12 | Enforce allowlists and explicit-vs-inferred admission | Prevent prompt injection from granting authority | P0 | seed |
-| R13 | Enforce hard budgets per ticket | Prevent runaway cost | P0 | seed |
-| R14 | Require approval for irreversible actions | External sends, deletes, purchases, merges | P0 | seed |
-| R15 | Verify results against acceptance criteria | Workers can claim success incorrectly | P1 | seed |
-| R16 | Escalate failures: retry → switch → split → ask | Avoid infinite loops | P1 | seed |
-| R17 | Continue a ticket across channels | Users move between apps | P1 | seed |
-| R18 | Accept multimodal input | Screenshots, voice notes, files are common | P1 | seed |
-| R19 | Support one-tap approve/reject/reassign/stop | Faster than a web UI | P1 | seed |
-| R20 | Default to silence unless done/blocked/decision | Protect attention | P1 | seed |
-| R21 | Save recurring requests as routines | Reduce repeated brief compilation | P2 | seed |
-| R22 | Detect capability gaps and suggest a profile/skill | Do not silently use the wrong agent | P2 | seed |
-| R23 | Check agent health before dispatch | Auth, quota, version, dependencies | P1 | seed |
-| R24 | Append-only audit and replay/fork | Debugging and accountability | P1 | seed |
-| R25 | Keep credentials and execution local | Privacy and control | P0 | seed |
-| R26 | Support CLI, ACP, MCP, and GUI agents | Heterogeneous local stack | P0 | seed |
-| R27 | Per-group policies for group chats | Avoid noise and data leaks | P1 | seed |
-| R28 | Show cost per ticket and per profile | Make trade-offs visible | P2 | seed |
-| R29 | Simulate a policy change before applying it | Avoid surprise revocations | P2 | seed |
-| R30 | Provide an explicit human-handoff state | Some tasks need a person | P1 | seed |
+| R01 | 跨渠道的统一入口 | 用户不该去记哪个 app 对应哪个智能体 | P0 | seed |
+| R02 | 把收到的消息规整成公共信封 | 核心层不该依赖平台 JSON | P0 | seed |
+| R03 | 分类意图和风险 | 路由需要知道这是哪类任务 | P0 | seed |
+| R04 | 最多问三个澄清问题 | 问太多就失去了意义 | P0 | seed |
+| R05 | 编译结构化任务书 | worker 需要目标、上下文、约束和验收标准 | P0 | seed |
+| R06 | 维护角色的能力注册表 | 路由需要知道谁能做什么 | P0 | seed |
+| R07 | 语义排序前先做确定性筛选 | 权限和可用性不该靠模型去猜 | P0 | seed |
+| R08 | 按技能、成本、健康度、排队排序候选 | 通常应该让最能干又最便宜的那个赢 | P0 | seed |
+| R09 | 持久化保存工单账本 | 会话用完即弃，工作不是 | P0 | seed |
+| R10 | 每次派发隔离在独立的工作区/worktree | 防止任务之间互相污染 | P0 | seed |
+| R11 | 提供观察模式 | 信任要在放开自主权之前赚回来 | P0 | seed |
+| R12 | 执行白名单和「明确 vs 推断」准入 | 防止提示词注入骗取授权 | P0 | seed |
+| R13 | 每张工单设硬预算 | 防止花费失控 | P0 | seed |
+| R14 | 不可逆操作必须批准 | 对外发送、删除、购买、合并 | P0 | seed |
+| R15 | 按验收标准核对结果 | worker 可能错误地宣称成功 | P1 | seed |
+| R16 | 失败升级：重试 → 换人 → 拆任务 → 问人 | 避免无限循环 | P1 | seed |
+| R17 | 工单跨渠道延续 | 用户会在不同 app 之间切换 | P1 | seed |
+| R18 | 接收多模态输入 | 截图、语音、文件都是常态 | P1 | seed |
+| R19 | 一键批准/拒绝/改派/停止 | 比打开网页界面快 | P1 | seed |
+| R20 | 默认安静，只在完成/卡住/要决定时说话 | 保护注意力 | P1 | seed |
+| R21 | 把重复需求存成例行任务 | 减少反复编译任务书 | P2 | seed |
+| R22 | 检测能力缺口并建议新增角色/技能 | 不要悄悄用错智能体 | P2 | seed |
+| R23 | 派发前检查智能体健康状况 | 鉴权、配额、版本、依赖 | P1 | seed |
+| R24 | 只追加审计，支持回放/分叉 | 方便排查和追责 | P1 | seed |
+| R25 | 凭据和执行留在本地 | 隐私和控制权 | P0 | seed |
+| R26 | 支持 CLI、ACP、MCP 和 GUI 智能体 | 本地工具链本来就是混着用的 | P0 | seed |
+| R27 | 群聊按群配置策略 | 避免噪音和数据泄露 | P1 | seed |
+| R28 | 按工单、按角色展示花费 | 让取舍看得见 | P2 | seed |
+| R29 | 应用策略变更前先模拟 | 避免意外撤销权限 | P2 | seed |
+| R30 | 明确的「人工接管」状态 | 有些任务就是得人来做 | P1 | seed |
 
-## Non-goals for the MVP
+## MVP 不做的事
 
-- Training or fine-tuning models.
-- Replacing Claude Code, Codex, DSH, OpenClaw, or Hermes.
-- A general-purpose workflow engine.
-- Multi-tenant SaaS, billing, or organization management.
-- A full web IDE.
-- Automatic merging without human review.
+- 训练或微调模型。
+- 取代 Claude Code、Codex、DSH、OpenClaw 或 Hermes。
+- 通用工作流引擎。
+- 多租户 SaaS、计费或组织管理。
+- 完整的网页 IDE。
+- 不经人工审核自动合并。
 
-## Open questions
+## 待定的问题
 
-- Which channel should be first? Feishu gives the richest feedback; WeChat is the most personal.
-- Is `Profile` the right domain word, or should it be `Specialist`?
-- Does the first version need a reviewer agent, or are scripts enough?
-- How much of the Agent Card can be inferred from `--help` and existing config?
-- What is the minimum viable UI: chat only, or chat plus a local ticket panel?
+- 第一个接哪个渠道？飞书反馈最丰富；微信最贴近个人日常。
+- `Profile` 这个词合适吗，还是该叫 `Specialist`？
+- 第一版需要审阅智能体吗，还是脚本就够了？
+- Agent Card 有多少能从 `--help` 和现有配置里推断出来？
+- 最小可用界面是什么：纯聊天，还是聊天加一个本地工单面板？

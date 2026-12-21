@@ -52,7 +52,7 @@ const footer = ok
 const message = [`【${ok ? "已完成" : "失败"}】${id}`, body, "", footer].join("\n");
 
 const notified = notifyUser(message);
-if (!notified.sent) console.error(`notify failed: ${notified.reason}`);
+if (!notified.sent) console.error(`推送失败：${notified.reason}`);
 // 推送失败不再只留在 stderr（后台进程 stderr 不可见）：写回工单，show 能看到原因
 try {
   updateTicket(id, {

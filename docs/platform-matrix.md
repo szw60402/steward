@@ -1,171 +1,158 @@
-# Platform matrix
+# 平台矩阵
 
-> Last reviewed: 2026-12-11. Platform capabilities change quickly; treat this as a starting point,
-> not a contract. Always verify against the official docs before shipping.
+> 最近一次核对：2026-12-11。平台能力变化很快，这里只能当起点，不能当承诺。上线前一定以官方文档为准。
 
-## Summary
+## 总览
 
-| Channel | Connection | Modalities | Groups | Proactive push | Platform APIs | Permission model | Best for |
+| 渠道 | 连接方式 | 消息类型 | 群聊 | 主动推送 | 平台 API | 权限模型 | 最适合 |
 |---|---|---|---|---|---|---|---|
-| WeChat personal (ClawBot / iLink) | HTTP long polling | Text, image, voice, video, file | No | 24h window; keepalive rules | None beyond messaging | Almost none; local agent's OS permissions decide | Personal, everyday entry |
-| WeCom | WebSocket / webhook | Text, markdown, image, voice, video, file, cards | Yes | Yes | Messages, docs, sheets, mail, calendar, meetings, todos, drive, contacts (CLI/MCP) | Enterprise scopes, AI/human separation, approval, audit | Enterprise WeChat and formal business |
-| Feishu | WebSocket | Text, rich text, image, audio, video, file, sticker, card, location, name card, vote, merged forward | Yes | Yes | Messages, docs, calendar, tasks, approvals, contacts | Fine-grained scopes, admin approval, version release | Richest agent interactions |
-| DingTalk | Stream (WebSocket) | Text, markdown, image, voice, video, file, ActionCard, FeedCard, link | Yes | Yes | Messages, OA, approvals, calendar, forms, cards | App scopes, card streaming scopes, version release | Workflow-heavy organizations |
-| QQ official bot | WebSocket / webhook | Text, markdown (audited), keyboard, image, video, voice, file | Yes (group, channel, DMS) | Limited quota; user can disable | Messages, group/channel management, interactions | App review, IP allowlist, group-owner grants, URL allowlist | C-end and community reach |
+| 个人微信（ClawBot / iLink） | HTTP 长轮询 | 文本、图片、语音、视频、文件 | 否 | 24 小时窗口；有保活规则 | 除收发消息外没有 | 几乎没有；取决于本地智能体的系统权限 | 个人日常入口 |
+| 企业微信（WeCom） | WebSocket / webhook | 文本、Markdown、图片、语音、视频、文件、卡片 | 是 | 是 | 消息、文档、表格、邮件、日历、会议、待办、微盘、通讯录（CLI/MCP） | 企业级权限范围、AI/人工权限分离、审批、审计 | 企业微信与正式业务 |
+| 飞书 | WebSocket | 文本、富文本、图片、音频、视频、文件、表情、卡片、位置、名片、投票、合并转发 | 是 | 是 | 消息、文档、日历、任务、审批、通讯录 | 细粒度权限、管理员审批、版本发布 | 最丰富的智能体交互 |
+| 钉钉 | Stream（WebSocket） | 文本、Markdown、图片、语音、视频、文件、ActionCard、FeedCard、链接 | 是 | 是 | 消息、OA、审批、日历、表单、卡片 | 应用权限、卡片流式权限、版本发布 | 流程审批密集的组织 |
+| QQ 官方机器人 | WebSocket / webhook | 文本、Markdown（需审核）、按钮、图片、视频、语音、文件 | 是（群、频道、频道私信） | 有额度限制；用户可关闭 | 消息、群/频道管理、互动 | 应用审核、IP 白名单、群主授权、URL 白名单 | 触达 C 端与社区 |
 
-## WeChat personal (ClawBot / iLink)
+## 个人微信（ClawBot / iLink）
 
-**What it is:** Tencent's official plugin that connects a personal WeChat account to an OpenClaw
-instance. It is a message channel, not a platform.
+**是什么：** 腾讯官方插件，把个人微信号接到一个 OpenClaw 实例上。它是一条消息通道，不是一个平台。
 
-**Strengths**
+**优势**
 
-- Official and legal; no reverse engineering or account hooks.
-- Text, image, voice, video, and file messages.
-- Typing indicator and media delivery.
-- No public IP required.
+- 官方合法；不需要逆向，也不用挂外挂。
+- 支持文本、图片、语音、视频、文件消息。
+- 有「正在输入」提示和媒体发送能力。
+- 不需要公网 IP。
 
-**Hard limits**
+**硬限制**
 
-- DM only. The bot cannot join a WeChat group.
-- The bot cannot read chat history, contacts, or group messages.
-- Proactive push is limited to a 24-hour window; community reports also mention a keepalive rule
-  (for example, one user message per 10 bot messages).
-- The official plugin does not support slash commands.
-- No document, calendar, approval, or contact APIs.
-- Content is subject to platform moderation.
-- One WeChat account can bind one bot.
+- 只能私聊。机器人不能进微信群。
+- 机器人读不到聊天记录、通讯录，也看不到群消息。
+- 主动推送限制在 24 小时窗口内；社区还反馈存在保活规则（比如每 10 条机器人消息要配 1 条用户消息）。
+- 官方插件不支持斜杠命令。
+- 没有文档、日历、审批、通讯录 API。
+- 内容受平台审核。
+- 一个微信号只能绑一个机器人。
 
-**What Steward should do**
+**Steward 该怎么做**
 
-- Treat it as a narrow personal entry point.
-- Keep replies short and text-first.
-- Do not rely on it for background notifications or unattended schedules.
-- Put all permissions and budgets in the dispatcher, not in the channel.
+- 把它当作一个能力很窄的个人入口。
+- 回复保持简短，以文本为主。
+- 不要依赖它做后台通知或无人值守的定时任务。
+- 所有权限和预算放在调度器里，不放渠道里。
 
-## WeCom (Enterprise WeChat)
+## 企业微信（WeCom）
 
-**What it is:** The enterprise version of WeChat. It has its own bot/app model and, since 2026,
-a CLI/MCP surface for office capabilities.
+**是什么：** 微信的企业版。它有自己的一套机器人/应用模型，并且从 2026 年起提供了面向办公能力的 CLI/MCP 接口。
 
-**Strengths**
+**优势**
 
-- DM and group chat.
-- Proactive messages.
-- Image, voice, video, file, and card messages over the long connection.
-- CLI/MCP access to messages, mail, documents, sheets, smart sheets, smart docs, todos, calendar,
-  meetings, drive, and contacts.
-- AI and human permissions can be configured separately; critical actions can require approval;
-  grants can expire; actions are audited.
+- 私聊和群聊都有。
+- 支持主动推送。
+- 通过长连接收发图片、语音、视频、文件和卡片消息。
+- 通过 CLI/MCP 访问消息、邮件、文档、表格、智能表、智能文档、待办、日历、会议、微盘和通讯录。
+- AI 和人工的权限可以分别配置；关键操作可以要求审批；授权可以过期；操作有审计。
 
-**Limits**
+**限制**
 
-- Enterprise account and admin setup.
-- Some capabilities require approval and version release.
-- Callback mode may need a public URL; the long-connection mode is easier for local agents.
+- 需要企业账号和管理员配置。
+- 部分能力要审批和版本发布。
+- 回调模式可能需要公网 URL；长连接模式对本地智能体更省事。
 
-**What Steward should do**
+**Steward 该怎么做**
 
-- Use WeCom as the "grown-up WeChat" channel for business tasks.
-- Map WeCom scopes to Steward profiles; do not give every profile the full office scope.
+- 把企业微信当作办正事的「成年版微信」渠道。
+- 把企业微信的权限范围映射到 Steward 的角色上；不要给每个角色都开全套办公权限。
 
-## Feishu
+## 飞书
 
-**What it is:** The richest agent platform among the four for message-level interaction.
+**是什么：** 这几个平台里消息交互能力最丰富的智能体平台。
 
-**Strengths**
+**优势**
 
-- Receive: text, rich text, image, file, folder, audio, video, sticker, interactive card, location,
-  name card, vote, merged forward.
-- Send: text, rich text, image, audio, video, file, sticker, interactive card, name card.
-- Cards with buttons, callbacks, streaming updates, threads, edit, recall, read receipts.
-- Fine-grained scopes: message, resource, contacts, docs, calendar, tasks, approvals.
-- WebSocket long connection; no public IP for most setups.
+- 接收：文本、富文本、图片、文件、文件夹、音频、视频、表情、交互卡片、位置、名片、投票、合并转发。
+- 发送：文本、富文本、图片、音频、视频、文件、表情、交互卡片、名片。
+- 卡片支持按钮、回调、流式更新、话题串、编辑、撤回、已读回执。
+- 细粒度权限：消息、资源、通讯录、文档、日历、任务、审批。
+- WebSocket 长连接；大多数场景不需要公网 IP。
 
-**Limits**
+**限制**
 
-- App creation, scopes, events, and version release have a learning curve.
-- Some scopes are sensitive and require admin approval.
-- Rich cards are powerful but channel-specific; do not leak Feishu card JSON into the core.
+- 创建应用、配权限、配事件、发版本有一定学习成本。
+- 部分权限比较敏感，需要管理员审批。
+- 富卡片很强大，但和渠道强绑定；不要把飞书卡片的 JSON 漏进核心层。
 
-**What Steward should do**
+**Steward 该怎么做**
 
-- Use Feishu as the reference implementation for rich interactions.
-- Render tickets and approvals as cards when available; fall back to text elsewhere.
-- Keep the core message model channel-neutral.
+- 把飞书作为丰富交互的参考实现。
+- 渠道支持时，把工单和审批渲染成卡片；其他渠道退回文本。
+- 核心消息模型保持与渠道无关。
 
-## DingTalk
+## 钉钉
 
-**What it is:** A workflow- and approval-heavy enterprise platform with a strong bot/Stream model.
+**是什么：** 一个偏重工作流和审批的企业平台，机器人/Stream 模型很成熟。
 
-**Strengths**
+**优势**
 
-- Stream mode: WebSocket long connection, no public IP.
-- Send: text, markdown, image, voice, video, file, ActionCard, FeedCard, link.
-- Receive: text, image, voice, video, file, cards.
-- Cards, streaming AI cards, approval workflows, OA, calendar, forms.
-- Rich enterprise process integration.
+- Stream 模式：WebSocket 长连接，不需要公网 IP。
+- 发送：文本、Markdown、图片、语音、视频、文件、ActionCard、FeedCard、链接。
+- 接收：文本、图片、语音、视频、文件、卡片。
+- 卡片、AI 流式卡片、审批流、OA、日历、表单。
+- 和企业内部流程集成能力强。
 
-**Limits**
+**限制**
 
-- Group chat media is asymmetric: the bot can send image/voice/video/file, but users cannot @ the
-  bot with voice/video/file in a group.
-- Group custom webhook bots can send but not receive; use an internal app bot for conversations.
-- Card streaming scopes may require approval and version release.
-- Some capabilities require a paid plan or quota.
+- 群聊里的媒体能力不对称：机器人能发图片/语音/视频/文件，但用户在群里不能 @ 机器人并带语音/视频/文件。
+- 群自定义 webhook 机器人只能发不能收；要做对话得用企业内部应用机器人。
+- 卡片流式权限可能需要审批和版本发布。
+- 部分能力需要付费套餐或额度。
 
-**What Steward should do**
+**Steward 该怎么做**
 
-- Use DingTalk when the task ends in an approval, a form, or an OA action.
-- Prefer text/card replies; treat media as attachments.
-- Model approvals as first-class ticket states.
+- 当任务最终落在一个审批、表单或 OA 操作上时，用钉钉。
+- 回复优先用文本/卡片；媒体当附件发。
+- 把审批当作工单的一等状态来建模。
 
-## QQ official bot
+## QQ 官方机器人
 
-**What it is:** The official QQ Open Platform bot, covering C2C, groups, channels, and channel DMs.
+**是什么：** QQ 开放平台的官方机器人，覆盖 C2C 私聊、群、频道和频道私信。
 
-**Strengths**
+**优势**
 
-- Broad C-end and community reach.
-- Text, markdown (with permission/audit), keyboard buttons, image, video, voice, file.
-- Group and channel support.
-- Interactive buttons and command panels.
-- Good for community-facing assistants.
+- C 端和社区触达面广。
+- 文本、Markdown（需要权限/审核）、按钮键盘、图片、视频、语音、文件。
+- 支持群和频道。
+- 有交互按钮和命令面板。
+- 适合面向社区的助理。
 
-**Limits**
+**限制**
 
-- App review and launch process.
-- IP allowlist; some setups need a public callback.
-- Group messages default to @-mention only; full-group access requires the group owner to grant it.
-- Passive reply windows: about 60 minutes in DM, 5 minutes in groups.
-- Proactive messages have a quota and can be disabled by the user.
-- Markdown requires content review; URLs require a domain allowlist.
-- Rich media and message formats are more restricted than Feishu.
+- 有应用审核和上架流程。
+- 有 IP 白名单；部分场景需要公网回调。
+- 群消息默认只响应 @；要读全群消息得由群主授权。
+- 被动回复窗口：私聊约 60 分钟，群聊 5 分钟。
+- 主动消息有配额，且用户可以关闭。
+- Markdown 需要内容审核；URL 需要在域名白名单里。
+- 富媒体和消息格式比飞书限制更多。
 
-**What Steward should do**
+**Steward 该怎么做**
 
-- Use QQ for reach and community tasks, not for high-privilege office automation.
-- Keep replies plain-text-first unless markdown is approved.
-- Respect the passive window; do not promise unattended proactive notifications.
+- 用 QQ 做触达和社区任务，不要用来做高权限的办公自动化。
+- 除非 Markdown 已通过审核，否则回复以纯文本为主。
+- 尊重被动回复窗口；不要承诺无人值守的主动通知。
 
-## What this means for Steward
+## 这对 Steward 意味着什么
 
-1. **Normalize, don't unify.** The core should understand a small common envelope; adapters handle
-   channel-specific rendering.
-2. **Permissions belong to the dispatcher.** The IM platform decides whether a message can arrive.
-   Steward decides what the agent may touch.
-3. **Use the right channel for the job.** Feishu for rich interaction, WeCom for enterprise WeChat,
-   DingTalk for approvals, QQ for reach, personal WeChat for a narrow personal entry.
-4. **Design for degraded mode.** If a channel cannot do cards, buttons, or proactive push, the
-   ticket flow must still work with text and attachments.
-5. **Audit at the ticket level.** Channel logs are fragmented; Steward's ledger is the source of
-   truth.
+1. **统一格式，不强行统一能力。** 核心只理解一个很小的公共消息信封；渠道特有的渲染交给适配器。
+2. **权限归调度器管。** IM 平台决定消息能不能进来，Steward 决定智能体能碰什么。
+3. **按活选渠道。** 丰富交互用飞书，企业微信用企业微信，审批用钉钉，触达用 QQ，个人微信只做窄入口。
+4. **为降级模式做设计。** 如果某个渠道不支持卡片、按钮或主动推送，工单流程也得能靠文本和附件跑通。
+5. **在工单层面审计。** 渠道日志是碎片化的；Steward 的账本才是唯一依据。
 
-## Sources
+## 参考来源
 
-- WeChat ClawBot / iLink: Tencent's official plugin and community protocol write-ups.
-- WeCom 5.0.10 CLI/MCP: WeCom official announcement, August 2026.
-- Feishu message content structures: Feishu Open Platform docs, updated 2026.
-- DingTalk robot message types: DingTalk Open Platform docs, updated 2026-11-27.
-- QQ Bot API v2: QQ Open Platform docs, 2026.
-- cc-connect platform matrix: https://github.com/chenhg5/cc-connect
+- 微信 ClawBot / iLink：腾讯官方插件及社区协议整理。
+- 企业微信 5.0.10 CLI/MCP：企业微信官方公告，2026 年 8 月。
+- 飞书消息内容结构：飞书开放平台文档，2026 年更新。
+- 钉钉机器人消息类型：钉钉开放平台文档，2026-11-27 更新。
+- QQ 机器人 API v2：QQ 开放平台文档，2026 年。
+- cc-connect 平台矩阵：https://github.com/chenhg5/cc-connect

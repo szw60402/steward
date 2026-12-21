@@ -1,55 +1,54 @@
-# Research notebook
+# 研究笔记
 
-This folder is Steward's scratchpad. It is intentionally temporary.
+这个目录是 Steward 的草稿本，本来就打算是临时的。
 
-Use it for:
+用来放：
 
-- requirements we think we want;
-- pain points we hit;
-- small ideas worth trying;
-- prior art and inspiration;
-- open questions and decisions.
+- 我们觉得自己想要的需求；
+- 实际碰到的痛点；
+- 值得试试的小点子；
+- 已有项目和灵感；
+- 还没想明白的问题和已经做出的决定。
 
-## Lifecycle
+## 生命周期
 
 ```text
 inbox → candidate → exploring → promoted → removed
 ```
 
-- **inbox:** raw capture, no structure required.
-- **candidate:** worth discussing, not yet accepted.
-- **exploring:** actively researching or prototyping.
-- **promoted:** moved into `docs/`, an issue, or code.
-- **removed:** shipped or dropped; delete the entry.
+- **inbox（收件箱）：** 随手记，不用整理格式。
+- **candidate（候选）：** 值得讨论，还没被接受。
+- **exploring（探索中）：** 正在调研或做原型。
+- **promoted（已提炼）：** 已经搬进 `docs/`、issue 或代码。
+- **removed（已移除）：** 做完了或者放弃了，直接删掉这一条。
 
-When an item ships, move the durable part into `docs/` or code, then delete it from this folder.
-This folder should shrink over time. It is not a second documentation site.
+某个条目真正落地之后，把长期有用的部分搬进 `docs/` 或代码，然后从这里删掉。这个目录应该越用越小，它不是第二个文档站。
 
-## Files
+## 文件
 
-| File | Use |
+| 文件 | 用途 |
 |---|---|
-| [inbox.md](inbox.md) | Quick capture. Drop thoughts here first. |
-| [requirements.md](requirements.md) | Requirements and user stories we are considering. |
-| [pain-points.md](pain-points.md) | Things that hurt; workarounds; possible fixes. |
-| [ideas.md](ideas.md) | Small features and product ideas. |
-| [prior-art.md](prior-art.md) | Similar projects, highlights, and lessons. |
-| [sources.md](sources.md) | Links and references. |
-| [decisions.md](decisions.md) | Decisions made and the reasoning. |
+| [inbox.md](inbox.md) | 快速记录，想到什么先丢这里。 |
+| [requirements.md](requirements.md) | 正在考虑的需求和用户故事。 |
+| [pain-points.md](pain-points.md) | 让人难受的地方、临时办法、可能的修复。 |
+| [ideas.md](ideas.md) | 小功能和小产品点子。 |
+| [prior-art.md](prior-art.md) | 同类项目、亮点和教训。 |
+| [sources.md](sources.md) | 链接和参考资料。 |
+| [decisions.md](decisions.md) | 已做的决定和理由。 |
 
-## Rules
+## 规则
 
-- Add a date to new entries.
-- Link the source when you cite a capability or a number.
-- Mark status: `seed`, `exploring`, `accepted`, `shipped`, `dropped`.
-- Never put tokens, private chat logs, customer data, or credentials here.
-- Prefer one line per idea. If it needs a document, it is no longer a small idea.
+- 新条目要写日期。
+- 引用某个能力或数字时，附上来源链接。
+- 标明状态：`seed`、`exploring`、`accepted`、`shipped`、`dropped`。
+- 永远不要往这里放 token、私人聊天记录、客户数据或凭据。
+- 一个点子尽量只写一行。需要写成一篇文档的，就不算小点子了。
 
-## Cleanup
+## 清理
 
-Before a release, review this folder:
+发版前过一遍这个目录：
 
-1. Promote anything that describes shipped behavior.
-2. Close or drop stale items.
-3. Delete resolved entries.
-4. Keep the folder small enough to read in one sitting.
+1. 凡是描述已发布行为的，提炼进正式文档。
+2. 关掉或丢掉过时的条目。
+3. 已经解决的直接删掉。
+4. 保持目录小到能一口气读完。

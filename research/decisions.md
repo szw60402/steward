@@ -1,188 +1,152 @@
-# Decisions
+# 决策记录
 
-Architecture decisions and the reasoning. Keep them short. Supersede rather than rewrite.
+架构决策和背后的理由。尽量写短。新的决定可以覆盖旧的，但不要改写旧记录。
 
-## D01 — Ticket-centric, not session-centric
+## D01 — 以工单为中心，而非以会话为中心
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-A Session is a model conversation; a Ticket is the work. Sessions are disposable. The ticket,
-mandate, assignments, events, and artifacts are durable.
+会话是模型的一段对话；工单是工作本身。会话用完即弃。工单、授权凭据、派发记录、事件和产物才是持久的。
 
-**Consequence:** SQLite (or an append-only log) is required from the first version. A chat session
-can never be the source of truth.
+**后果：** 从第一版起就需要 SQLite（或只追加日志）。聊天会话永远不能当作唯一依据。
 
-## D02 — The channel is transport, not permission
+## D02 — 渠道只管传输，不管权限
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-The IM platform decides whether a message can arrive. Steward decides what the agent may touch.
-WeChat personal, Feishu, DingTalk, QQ, and WeCom have different permission models; do not leak those
-differences into the core policy.
+IM 平台决定消息能不能进来。Steward 决定智能体能碰什么。个人微信、飞书、钉钉、QQ、企业微信的权限模型各不相同，不要让这些差异渗进核心策略。
 
-**Consequence:** A channel adapter must not be able to grant a tool or a path. Policy lives in the
-dispatcher.
+**后果：** 渠道适配器不能授予某个工具或路径的权限。策略归调度器管。
 
-## D03 — Reuse a channel gateway for the MVP
+## D03 — MVP 阶段复用渠道网关
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-Do not rebuild WeChat/Feishu/DingTalk/QQ adapters. Reuse cc-connect or OpenClaw as the channel
-layer. Build Steward as a separate dispatcher that talks to the gateway.
+不要重写微信/飞书/钉钉/QQ 适配器。复用 cc-connect 或 OpenClaw 作为渠道层。Steward 做成一个独立的调度器，跟网关通信。
 
-**Consequence:** The first version may be a service plus a gateway, not a single binary. The
-dispatcher is the product.
+**后果：** 第一版可能是「一个服务 + 一个网关」，而不是单个可执行文件。调度器才是产品。
 
-## D04 — Observe before auto
+## D04 — 先观察，再自动
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-Proactive or inferred work starts in `observe` mode: record `would_accept` and the projected cost,
-execute nothing. Move to `auto` only after reviewing the trail.
+主动或推断出来的工作一开始跑在 `observe` 模式：记录 `would_accept` 和预计花费，什么都不执行。看过记录之后，再切到 `auto`。
 
-**Consequence:** The ledger needs a decision record even when no work runs.
+**后果：** 即使不执行任何工作，账本里也要有决策记录。
 
-## D05 — Structured Task Brief, not black-box prompt rewriting
+## D05 — 结构化任务书，不做黑盒提示词改写
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-Preserve the user's original request verbatim. Compile goal, context, constraints, acceptance,
-deliverable, and budget. List assumptions. Never invent requirements.
+原样保留用户请求。编译出目标、上下文、约束、验收、交付物和预算。列明假设。绝不编造需求。
 
-**Consequence:** The brief is inspectable and diffable. The user can correct one assumption instead
-of rewriting the whole prompt.
+**后果：** 任务书可以查看、可以对比。用户只要改掉一条假设，不用把整段提示词重写一遍。
 
-## D06 — Two-stage routing
+## D06 — 两阶段路由
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-First apply deterministic filters: permissions, modalities, health, cost, concurrency. Then rank the
-remaining profiles semantically by skills and recent success.
+先用确定性条件筛选：权限、输入形式、健康状况、成本、并发。剩下的角色再按技能和最近成功记录做语义排序。
 
-**Consequence:** A model is never the only gate for a security decision. If no profile matches,
-return `no_capable_agent` instead of falling back silently.
+**后果：** 安全决策永远不能只靠模型一道关。如果没有角色匹配，就返回 `no_capable_agent`，不要悄悄回退。
 
-## D07 — Profile, Session, Ticket are separate words
+## D07 — Profile、Session、Ticket 是三个不同的词
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-- Profile: a persistent specialist.
-- Session: a conversation context.
-- Ticket: a unit of work.
+- Profile：长期存在的专家岗位。
+- Session：一段对话上下文。
+- Ticket：一个工作单元。
 
-**Consequence:** The UI and the API must not use these words interchangeably. A profile can have
-many sessions; a ticket can have many assignments.
+**后果：** 界面和 API 不能把这三个词混着用。一个角色可以有多个会话；一张工单可以有多次派发。
 
-## D08 — SQLite for the first ledger
+## D08 — 第一版账本用 SQLite
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-SQLite is enough for a single user or a small team. It gives transactions, indexes, and a simple
-backup story.
+对单用户或小团队来说 SQLite 足够。它有事务、索引，备份也简单。
 
-**Consequence:** The schema should be portable to Postgres later. Avoid SQLite-only features in the
-domain layer.
+**后果：** schema 以后要能迁移到 Postgres。领域层里避免使用 SQLite 独有的特性。
 
-## D09 — MIT license
+## D09 — MIT 许可证
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-Use MIT for the initial public repository. It is simple and permissive.
+第一个公开仓库用 MIT，简单又宽松。
 
-**Consequence:** The copyright holder is the repository owner, not an AI tool. Contributions are
-inbound under MIT.
+**后果：** 版权归仓库所有者，不是某个 AI 工具。贡献按 MIT 协议流入。
 
-## D10 — Name: Steward
+## D10 — 名字叫 Steward
 
-**Date:** 2026-12-11
-**Status:** accepted
+**日期：** 2026-12-11
+**状态：** accepted
 
-"Steward" conveys resource management, delegation, supervision, and budget. It is short and easy to
-remember. The Chinese subtitle is "智能体总管".
+「Steward」传达的是资源管理、委派、监督和预算的意思。它短，也好记。中文副标题是「智能体总管」。
 
-**Consequence:** The repository is `steward`; the fallback handle is `agent-steward`.
+**后果：** 仓库名用 `steward`；备用名是 `agent-steward`。
 
-## Open decisions
+## 待定的决策
 
-- First runtime language: TypeScript or Go.
-- First channel: Feishu or WeChat personal.
-- Whether the first version needs a reviewer profile.
-- Whether to expose Steward itself as an MCP server.
-- How to evaluate routing quality without a labeled dataset.
+- 第一版运行时语言：TypeScript 还是 Go。
+- 第一个接入的渠道：飞书还是个人微信。
+- 第一版需不需要一个审阅角色。
+- 要不要把 Steward 自己暴露成一个 MCP 服务器。
+- 没有标注数据集的情况下，怎么评估路由质量。
 
-## D11 — Front desk and workers are two different roles
+## D11 — 前台管家和 worker 是两个不同的角色
 
-**Date:** 2026-12-16
-**Status:** accepted
+**日期：** 2026-12-16
+**状态：** accepted
 
-The chat-facing Steward session is a **front desk**: it answers lightweight turns immediately
-(1–3 sentences) and delegates anything heavy (≥2 steps, >30 s, big reads, edits, searches) to a
-background worker. It never blocks on heavy work and never dumps a giant final reply.
+面向聊天的 Steward 会话是一位**前台管家**：轻量的对话立刻回（1~3 句），重的活（两步以上、超过 30 秒、大读取、改代码、搜索）转交给后台 worker。它永远不会被重活堵住，也不会憋到最后甩出一大段回复。
 
-**Consequence:** the front desk window stays thin; its context grows slowly. Slow replies and
-"thunderous final message" become protocol violations rather than tuning problems.
+**后果：** 前台窗口保持很薄，上下文涨得慢。回复慢和「最后憋一大段」从调优问题变成了协议违规。
 
-## D12 — Workers run detached and push results
+## D12 — Worker 以 detached 方式运行并推送结果
 
-**Date:** 2026-12-16
-**Status:** accepted
+**日期：** 2026-12-16
+**状态：** accepted
 
-A dispatched ticket is executed by a detached worker process (`queued` → `running` →
-`completed`/`failed`). Completion is delivered to the chat as a short push message; the full
-result and log stay on the ticket. The front desk does not poll or wait.
+派出的工单由 detached 的 worker 进程执行（`queued` → `running` → `completed`/`failed`）。完成时往聊天里推一条短消息；完整结果和日志留在工单里。前台不轮询也不等待。
 
-**Consequence:** the ledger must be safe for concurrent writers (lock file + atomic rename), and
-push delivery must be best-effort because the ticket remains the source of truth.
+**后果：** 账本必须能安全地处理并发写入（锁文件 + 原子重命名）；推送只能是尽力而为，因为工单才是唯一依据。
 
-## D13 — Reuse past windows explicitly, default to fresh workers
+## D13 — 显式复用过去的窗口，默认新开 worker
 
-**Date:** 2026-12-16
-**Status:** accepted
+**日期：** 2026-12-16
+**状态：** accepted
 
-A worker can start fresh, resume a past session (`--resume <id>`), or fork it
-(`--resume <id> --fork-session`). Past windows come from the cc-connect session index and Claude
-Code's per-project transcripts. Default is a new worker with a compact Task Brief; resume is for
-true continuations, fork for branching without mutating the original.
+worker 可以全新开始，也可以恢复过去的会话（`--resume <id>`），或者分叉它（`--resume <id> --fork-session`）。过去的窗口来自 cc-connect 会话索引和 Claude Code 按项目存的原始记录。默认新开 worker 并配一份简短任务书；真正需要接着做才 resume，想分支又不想改原会话才 fork。
 
-**Consequence:** old, large windows are not resumed casually — they reintroduce bloat/latency and
-can breach third-party request-body limits before compaction runs. A session listing command is
-part of the runtime so the choice is based on real metadata (size, mtime, message count).
+**后果：** 又大又旧的窗口不能随便恢复——会把臃肿和延迟带回来，还可能在压缩运行前就撞破第三方请求体上限。运行时要提供会话列表命令，让选择基于真实元数据（大小、修改时间、消息数）。
 
-## D14 — Rely on auto-compact, drop the 30-minute idle reset, but lower the window
+## D14 — 依赖自动压缩，去掉 30 分钟空闲重置，但调低压缩窗口
 
-**Date:** 2026-12-16
-**Status:** accepted
+**日期：** 2026-12-16
+**状态：** accepted
 
-Claude Code compacts automatically (default on), so the 30-minute idle session reset is disabled
-(`reset_on_idle_mins = 0`) and continuity is kept. However auto-compact is token-based and can
-fire too late: a real session hit DashScope's 16 MB request-body limit long before the ~1M token
-trigger. So the compaction window is lowered (400K tokens), durable state lives in tickets/files,
-and the front desk never accumulates big outputs.
+Claude Code 会自动压缩（默认开启），所以禁用 30 分钟空闲会话重置（`reset_on_idle_mins = 0`），保留对话连续性。但自动压缩是按 token 算的，可能触发得太晚：一个真实会话在 token 数远没到约 1M 触发线时，就先撞上了 DashScope 的 16 MB 请求体上限。所以把压缩窗口调低（400K token），持久状态放在工单/文件里，前台绝不堆积大段输出。
 
-**Consequence:** long-lived sessions stay usable, but the system must not treat compaction as a
-memory guarantee. Recovery is "read the ticket/files", not "hope the summary kept it".
+**后果：** 长期会话可以继续用，但系统不能把压缩当成记忆的保证。恢复靠「读工单/读文件」，而不是「指望摘要都记住了」。
 
-## D15 — Parent/child tickets for big projects, workspace lock by default
+## D15 — 大项目拆父子工单，默认按工作区加锁
 
-**Date:** 2026-12-16
-**Status:** accepted
+**日期：** 2026-12-16
+**状态：** accepted
 
-Large projects are split into child tickets (`parent` field) executed by multiple workers.
-Parallel workers are only safe when they do not write the same files: the runtime takes a
-per-workspace lock by default and requires an explicit `--parallel` override.
+大项目拆成子工单（`parent` 字段），由多个 worker 执行。只有不写同一批文件的并行 worker 才安全：运行时默认按工作区加锁，必须显式加 `--parallel` 才能覆盖。
 
-**Consequence:** tightly coupled work stays in one worker; parallel fan-out is reserved for
-independent subtasks (the case where orchestrator-worker actually wins).
+**后果：** 耦合紧的工作留在一个 worker 里；并行扇出只留给独立子任务（这才是编排者-工人模式真正划算的场景）。
 
-## Superseded
+## 已废弃
 
-None yet.
+暂无。

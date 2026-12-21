@@ -1,43 +1,36 @@
-# Security
+# 安全说明
 
-Steward sits between chat messages and agents that can read files, run commands, and take external
-actions. Treat every inbound message as untrusted input.
+Steward 夹在聊天消息和智能体之间，而这些智能体能读文件、跑命令、对外部世界做操作。请把每一条收到的消息都当作不可信输入。
 
-## Design boundaries
+## 设计边界
 
-- **Admission is host-enforced.** A message or document cannot grant itself permission.
-- **Least privilege per profile.** A profile only gets the filesystem, tools, and network access it
-  needs.
-- **Isolation.** Run untrusted work in a separate OS user, container, or VM. A directory is not a
-  security boundary.
-- **Credentials.** Never pass provider keys, SSH keys, or cloud credentials to a worker that does not
-  need them. Prefer short-lived, scoped credentials.
-- **Irreversible actions.** External sends, purchases, deletions, production changes, and merges
-  require human approval.
-- **Audit.** Record who requested a ticket, which policy allowed it, what ran, and what changed.
-- **Kill switch.** Provide a way to stop all workers immediately.
+- **准入由宿主强制执行。** 一条消息或一份文档不能给自己授权。
+- **每个角色最小权限。** 角色只能拿到它真正需要的文件系统、工具和网络访问权限。
+- **隔离。** 不可信的工作放到单独的系统用户、容器或虚拟机里跑。一个目录不是安全边界。
+- **凭据。** 不要把模型服务商密钥、SSH 密钥或云凭据传给不需要它们的 worker。优先使用短期、限定范围的凭据。
+- **不可逆操作。** 对外发送、购买、删除、改生产环境、合并代码，都需要人工批准。
+- **审计。** 记录谁发起了工单、依据哪条策略放行、跑了什么、改了什么。
+- **急停开关。** 提供一种能立刻停掉所有 worker 的办法。
 
-## Prompt injection
+## 提示词注入
 
-Chat messages, files, web pages, and tool output can contain instructions. Steward must never treat
-content as authority. Authorization comes from the policy and the mandate, not from text inside a
-ticket.
+聊天消息、文件、网页和工具输出里都可能夹带指令。Steward 绝不能把内容当成权威。授权来自策略和授权凭据（Mandate），而不是工单里的某段文字。
 
-## Reporting a vulnerability
+## 报告漏洞
 
-Do not open a public issue for a security problem. Contact the maintainer privately with:
+发现安全问题不要开公开 issue。请私下联系维护者，附上：
 
-- a description of the issue;
-- steps to reproduce;
-- affected versions or commits;
-- any suggested mitigation.
+- 问题描述；
+- 复现步骤；
+- 受影响的版本或提交；
+- 任何建议的缓解办法。
 
-Please allow time for a fix before public disclosure.
+在问题公开之前，请给修复留出时间。
 
-## Running the project safely
+## 安全地运行本项目
 
-- Start on a throwaway repository or workspace.
-- Use a dedicated OS account for agents.
-- Keep `observe` mode on until the decision trail looks correct.
-- Set hard budgets and a global kill switch.
-- Review the audit log after every new profile or policy change.
+- 先在一个用完就扔的仓库或工作区里试。
+- 给智能体用单独的操作系统账号。
+- 在决策记录看起来没问题之前，一直开着 `observe` 模式。
+- 设好硬预算和全局急停开关。
+- 每次新增角色或修改策略之后，都复查一遍审计日志。
