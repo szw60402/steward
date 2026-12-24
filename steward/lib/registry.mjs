@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -46,10 +46,55 @@ export function enabledAgents() {
   return loadAgents().filter((agent) => agent.enabled !== false);
 }
 
+// 判断命令是否可用：绝对/相对路径看文件是否存在，裸命令名再去 PATH 里找
+export function commandExists(command) {
+  const value = String(command || "").trim();
+  if (!value) return false;
+  if (existsSync(value)) return true;
+  if (/[\\/]/.test(value)) return false;
+  const exts =
+    process.platform === "win32"
+      ? (process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
+      : [""];
+  for (const dir of String(process.env.PATH || "").split(delimiter)) {
+    if (!dir) continue;
+    for (const ext of ["", ...exts]) {
+      try {
+        if (existsSync(join(dir, value + ext))) return true;
+      } catch {
+        // 某些 PATH 项不可访问，跳过
+      }
+    }
+  }
+  return false;
+}
+
+// dispatch/startDetached 执行前置校验：路径或命令缺失直接中文报错，不建可执行工单
+export function validateRunnable(workspace, agent) {
+  if (!workspace.path) {
+    throw new Error(`Workspace ${workspace.id} 缺少 path，无法派单`);
+  }
+  if (!existsSync(workspace.path)) {
+    throw new Error(`工作区 ${workspace.id} 路径不存在：${workspace.path}`);
+  }
+  if (!agent.command) {
+    throw new Error(`Agent ${agent.id} 缺少 command，请检查 steward/config/agents.json`);
+  }
+  if (!commandExists(agent.command)) {
+    throw new Error(
+      `Agent ${agent.id} 命令不存在：${agent.command}（请检查 steward/config/agents.json）`
+    );
+  }
+}
+
 export function registryIssues() {
   const issues = [];
   for (const agent of enabledAgents()) {
-    if (!agent.command) issues.push(`Agent ${agent.id} 缺少 command`);
+    if (!agent.command) {
+      issues.push(`Agent ${agent.id} 缺少 command`);
+    } else if (!commandExists(agent.command)) {
+      issues.push(`Agent ${agent.id} 命令不存在：${agent.command}`);
+    }
     if (!Array.isArray(agent.args)) issues.push(`Agent ${agent.id} 缺少 args 数组`);
     if (!agent.capabilities?.length) issues.push(`Agent ${agent.id} 缺少 capabilities`);
   }

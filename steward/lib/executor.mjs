@@ -71,6 +71,9 @@ export function runAgent({ agent, workspace, brief, ticketId, timeoutMins, extra
     env.STEWARD_TICKET = ticketId;
 
     const args = [...(agent.args || []), ...extraArgs];
+    if (Number.isFinite(Number(agent.max_budget_usd)) && Number(agent.max_budget_usd) > 0) {
+      args.push("--max-budget-usd", String(Number(agent.max_budget_usd)));
+    }
     dbg("spawn", agent.command, args.join(" "), "cwd=", workspace.path);
     const child = spawn(agent.command, args, {
       cwd: workspace.path,

@@ -3,7 +3,7 @@
 // 负责执行工单、写回账本、完成后用 cc-connect send 推一条结果给用户。
 // 推送文案按 docs/steward-product-design-v2.md 8.1 节：保留换行、一屏看完、失败给重试命令。
 
-import { executeTicket } from "./run-ticket.mjs";
+import { detectFailureKind, executeTicket } from "./run-ticket.mjs";
 import { getTicket, updateTicket } from "./tickets.mjs";
 import { notifyUser } from "./notify.mjs";
 
@@ -25,31 +25,57 @@ if (!id) {
 
 let ticket = null;
 try {
-  ticket = await executeTicket(id, {
-    parallel: process.env.STEWARD_PARALLEL === "1",
-    timeoutMins: process.env.STEWARD_TIMEOUT_MINS || undefined,
-  });
+  const current = getTicket(id);
+  if (current && current.status === "cancelled") {
+    ticket = current;
+  } else {
+    ticket = await executeTicket(id, {
+      parallel: process.env.STEWARD_PARALLEL === "1",
+      timeoutMins: process.env.STEWARD_TIMEOUT_MINS || undefined,
+      // 工作区锁被占用时保持 queued 轮询等待，而不是立刻失败
+      waitForLock: true,
+    });
+  }
 } catch (error) {
   try {
-    ticket = updateTicket(id, {
-      status: "failed",
-      run: { ended_at: new Date().toISOString(), error: error.message },
-    });
+    const latest = getTicket(id);
+    if (latest && latest.status === "cancelled") {
+      ticket = latest;
+    } else {
+      ticket = updateTicket(id, {
+        status: "failed",
+        run: {
+          ended_at: new Date().toISOString(),
+          error: error.message,
+          failure_kind: detectFailureKind(error.message),
+        },
+      });
+    }
   } catch {
     ticket = getTicket(id);
   }
 }
 
+const cancelled = ticket?.status === "cancelled";
 const ok = ticket?.status === "completed";
 // 失败时优先推错误原因，避免只看到空结果正文
 const raw = ok
   ? ticket?.run?.result_text || ticket?.run?.output_tail
   : ticket?.run?.error || ticket?.run?.result_text || ticket?.run?.output_tail;
-const body = formatForWechat(raw || "(无输出)", ok ? 480 : 300);
+const body = cancelled
+  ? "工单已取消。"
+  : formatForWechat(raw || "(无输出)", ok ? 480 : 300);
+const artifacts = Array.isArray(ticket?.run?.artifacts) ? ticket.run.artifacts : [];
+const artifactsLine = artifacts.length
+  ? `已产出文件：${artifacts.slice(0, 10).join("、")}${artifacts.length > 10 ? ` 等 ${artifacts.length} 个` : ""}`
+  : "";
 const footer = ok
   ? `详情：node steward/steward.mjs show ${id}`
-  : `重试：node steward/steward.mjs run ${id} --detach\n详情：node steward/steward.mjs show ${id}`;
-const message = [`【${ok ? "已完成" : "失败"}】${id}`, body, "", footer].join("\n");
+  : cancelled
+    ? `详情：node steward/steward.mjs show ${id}`
+    : `重试：node steward/steward.mjs run ${id} --detach\n详情：node steward/steward.mjs show ${id}`;
+const header = cancelled ? `【已取消】${id}` : ok ? `【已完成】${id}` : `【失败】${id}`;
+const message = [header, body, ...(artifactsLine ? [artifactsLine] : []), "", footer].join("\n");
 
 const notified = notifyUser(message);
 if (!notified.sent) console.error(`推送失败：${notified.reason}`);
@@ -61,4 +87,4 @@ try {
 } catch {
   // 工单写回失败不影响退出码
 }
-process.exit(ok ? 0 : 1);
+process.exit(ok || cancelled ? 0 : 1);

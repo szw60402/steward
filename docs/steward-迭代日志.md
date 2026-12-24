@@ -132,3 +132,33 @@
 6. `token_estimate` 为粗略估算，需用实际 `cost_usd` 校准。
 7. `package.json` 版本号（0.1.0）与 CLI `VERSION`（0.2.0）不一致，`description` 存在乱码。
 8. 仓库非 git 仓库，未做任何 commit；所有改动均在 `C:\Users\19237\wechat-bridge` 内。
+
+---
+
+## 第 4 轮：调研报告 R1~R3 落地（自动化机制完善）
+
+依据 `docs/steward-执行效率与同类调研-20261223.md` 的 R1~R3 建议，改公开仓库 `steward/` 子目录代码。
+
+### 本轮改动
+
+| 文件 | 改动 | 为什么 |
+| --- | --- | --- |
+| `steward/lib/run-ticket.mjs` | detached 写回 `run.pid`；执行中每 30s 刷新 `run.heartbeat_at`；锁冲突支持 `waitForLock`（保持 queued 每 5s 轮询直到超时/取消）；结束后扫描工作区新增/修改文件写 `run.artifacts`（≤20 个）；识别 `Exceeded limit on max bytes to request body` 写 `run.failure_kind=context_overflow`；结束写回前检查是否已取消，不覆盖 cancelled | R1/R2/R3 核心逻辑落地 |
+| `steward/steward.mjs` | 新增 `cancel <ticket-id>` 子命令与共用 `cancelTicket()`：planned/queued 直接取消，running 核对锁文件 pid 归属后定向结束进程树（Windows `taskkill /PID /T /F`），写 `cancelled_at`/`ended_at`/`cancelled_by`；HTTP cancel 对 running 生效（去掉 409）；`show` 增加进程、心跳、入队、取消、失败类型、产物；`dispatch`/`startDetached` 调 `validateRunnable`；detached 启动写 `run.pid` | R1/R3 |
+| `steward/lib/worker-runner.mjs` | 使用 `waitForLock`；结束写回前检查 cancelled；失败识别 failure_kind；失败/完成推送追加「已产出文件：…」；取消工单推送 `【已取消】` | R1/R2/R3 |
+| `steward/lib/registry.mjs` | 新增 `commandExists()`（文件或 PATH）与 `validateRunnable()`；`registryIssues()` 补 `agent.command` 存在性检查 | R3 前置校验 |
+| `steward/lib/brief.mjs` | 任务书第 5 条强化上下文硬约束（不直接 Read 大图/整本 PDF/大 jsonl，先提取/缩图/分段），新增第 6 条「边写边落盘」 | R2 上下文预算护栏 |
+| `steward/lib/executor.mjs` | agents.json 配了 `max_budget_usd` 时给 claude 传 `--max-budget-usd <amount>`（已用 `claude --help` 确认参数名） | R2 预算上限 |
+| `docs/steward-执行效率与同类调研-20261223.md` | 从 `wechat-bridge/docs` 复制调研报告进仓库 | 需求要求一起提交 |
+| `steward/README.md` | 补 `cancel` 用法、心跳/pid/产物/失败类型字段、running 取消规则、锁排队行为、前置校验与 `max_budget_usd` 说明 | 文档与代码对齐 |
+
+### 验证
+
+- 全部 `.mjs` 通过 `node --check`。
+- 在 `steward/sandbox` 用假 agent 做冒烟测试（28 项全过，测试后清理临时文件）：前置校验中文报错且不建工单；detached 写 `run.pid`/心跳；失败识别 `context_overflow` 且产物入账；`cancel` 对 planned 与 running 生效（进程树消失、写 `cancelled_at`/`ended_at`、未被覆盖为 failed）；运行中心跳 30s 递增；锁冲突时第二单保持 queued、等第一单结束后自动完成；`--max-budget-usd 1.5` 确实传给 agent。
+
+### 本轮未解决 / 待确认
+
+- 沿用整目录锁，未做 worktree 隔离（R5）。
+- 预算统计聚合、context_overflow 自动重试、最小验收信息（R4）未做。
+- cancel 依赖锁文件/`run.pid` 核验，`--parallel` 并行任务无锁时退回用 `run.pid` 定向结束。

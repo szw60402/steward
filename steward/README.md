@@ -34,6 +34,9 @@ node steward/steward.mjs dispatch "子任务：..." --parent <父工单号> --de
 # 看工单 / 结果
 node steward/steward.mjs tickets --open
 node steward/steward.mjs show <ticket-id>
+
+# 取消工单（排队中直接取消；执行中按锁文件核验 pid 后定向结束进程树）
+node steward/steward.mjs cancel <ticket-id>
 ```
 
 ## 工单生命周期
@@ -45,10 +48,11 @@ dispatch → planned（待批准）
          → cancel → cancelled
 ```
 
-- `dispatch` 默认只建 `planned` 工单，不花钱、不动文件
+- `dispatch` 默认只建 `planned` 工单，不花钱、不动文件；派单前会校验工作区路径和 Agent 可执行命令，缺失直接中文报错、不建工单
 - `--detach` 立刻返回，detached `worker-runner` 执行；完成后 `cc-connect send` 推送短摘要（≤700 字），完整结果和日志留在工单
-- 取消工单目前只有 HTTP 接口：`POST /tickets/<id>/cancel`（CLI 暂无 `cancel` 子命令；执行中的工单暂不能取消）
-- 同一工作区默认串行（`steward/data/locks/<workspace>.lock`）；确认文件不冲突可加 `--parallel`
+- 取消入口：CLI `cancel <ticket-id>` 或 HTTP `POST /tickets/<id>/cancel`。`planned`/`queued` 直接改 `cancelled`；`running` 会先核对 `steward/data/locks/<workspace>.lock` 里的 pid 与工单归属，再做定向进程树结束（Windows `taskkill /PID <pid> /T /F`），并写入 `run.cancelled_at` / `run.ended_at`；runner 收尾时不会把 `cancelled` 覆盖成 `completed`/`failed`
+- 运行信息：`run.pid`（detached worker 进程号）、`run.heartbeat_at`（运行中每 30 秒刷新）、`run.started_at`/`ended_at`、`run.cancelled_at`、`run.failure_kind`（如 `context_overflow`）、`run.artifacts`（工单开始后工作区新增/修改的文件，最多 20 个），`show` 都会显示
+- 同一工作区默认串行（`steward/data/locks/<workspace>.lock`）；后台 worker 遇到锁被占用会保持 `queued`、每 5 秒轮询等待，直到拿到锁、超时或被取消（不再立刻失败）；确认文件不冲突可加 `--parallel`
 - 工单账本 `steward/data/tickets.json`（带文件锁）；日志 `steward/data/runs/<ticket-id>.log`
 
 ## 微信推送
@@ -62,7 +66,7 @@ dispatch → planned（待批准）
 详情：node steward/steward.mjs show T-20261216-232549-d788
 ```
 
-失败时首行是 `【失败】`，正文优先是错误原因，并多一行 `重试：node steward/steward.mjs run <id> --detach`。
+失败时首行是 `【失败】`，正文优先是错误原因，并多一行 `重试：node steward/steward.mjs run <id> --detach`；如果本工单开始后工作区有新增/修改文件，会追加一行 `已产出文件：…`（失败时也能看到产物）；已取消的工单推送首行是 `【已取消】`。
 
 - 推送结果会回写工单 `run.notified` / `run.notify_error`；如果没收到微信，先 `show <id>` 看有没有「推送：失败（原因）」
 - 总长度受 `config/notify.json` 的 `max_chars`（默认 700）限制
@@ -77,9 +81,11 @@ dispatch → planned（待批准）
 - `--session <s编号|UUID>` 传 `--resume`；加 `--fork` 传 `--fork-session`（新会话 id，不污染原窗口）
 - 默认新 worker + 清晰任务书；旧窗口很大/很旧时别 resume（慢，可能撞阿里云 16MB 请求上限）
 
-## 注册表
+## 注册表与上下文护栏
 
-- `steward/config/agents.json` — harness 注册表（本机 Claude Code，`--output-format json`）
+- `steward/config/agents.json` — harness 注册表（本机 Claude Code，`--output-format json`）；可选字段 `max_budget_usd`，配置后 executor 会传 `--max-budget-usd <amount>` 给 claude
+- 任务书（`steward/lib/brief.mjs`）内置硬性上下文约束：不直接 Read 大图片/整本 PDF/大 jsonl 原文，先提取文本/缩略图，边做边落盘，避免撞 16MB 请求体上限
+- 失败输出包含 `Exceeded limit on max bytes to request body` 时记 `run.failure_kind = "context_overflow"`
 - `steward/config/workspaces.json` — 项目注册表（wechat-bridge / cc-connect-source / obsidian-vault / sandbox）
 - `steward/config/notify.json` — 完成后推送开关（默认走 `cc-connect send --stdin`）
 
@@ -98,7 +104,7 @@ GET  /tickets?open=1&limit=20
 GET  /tickets/<id>
 POST /dispatch          { "task": "...", "workspace": "...", "session": "s14", "fork": true, "detach": true, "parent": "T-..." }
 POST /tickets/<id>/run
-POST /tickets/<id>/cancel
+POST /tickets/<id>/cancel   # 对 running 同样生效：核验锁文件 pid 归属后定向结束进程树
 ```
 
 设置 `STEWARD_TOKEN` 环境变量后，请求需带 `Authorization: Bearer <token>`。

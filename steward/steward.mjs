@@ -1,21 +1,25 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildBrief } from "./lib/brief.mjs";
 import { executeTicket } from "./lib/run-ticket.mjs";
 import {
+  DATA_DIR,
   enabledAgents,
   getAgent,
   getWorkspace,
   loadAgents,
   loadWorkspaces,
   registryIssues,
+  validateRunnable,
 } from "./lib/registry.mjs";
 import { routeTask } from "./lib/router.mjs";
 import { listSessions, resolveSessionRef } from "./lib/sessions.mjs";
 import {
+  OPEN_STATUSES,
   createTicket,
   getTicket,
   listTickets,
@@ -118,6 +122,9 @@ function planTicket({ task, workspaceId, agentId, sessionRef, fork, parent }) {
     throw new Error(`父工单不存在：${parent}`);
   }
 
+  // dispatch 前置校验：工作区路径和 Agent 命令必须存在，缺失时不建可执行工单
+  validateRunnable(routed.workspace, routed.agent);
+
   const brief = buildBrief({
     request: task,
     workspace: routed.workspace,
@@ -145,6 +152,12 @@ function startDetached(id, options = {}) {
   const ticket = getTicket(id);
   if (!ticket) throw new Error(`工单不存在：${id}`);
   if (ticket.status === "running") throw new Error(`工单 ${id} 正在执行`);
+  if (ticket.status === "cancelled") throw new Error(`工单 ${id} 已取消`);
+  const workspace = getWorkspace(ticket.workspace);
+  if (!workspace) throw new Error(`工单 ${id} 的 workspace 不存在：${ticket.workspace}`);
+  const agent = getAgent(ticket.agent);
+  if (!agent) throw new Error(`工单 ${id} 的 Agent 不存在：${ticket.agent}`);
+  validateRunnable(workspace, agent);
   updateTicket(id, {
     status: "queued",
     run: { queued_at: new Date().toISOString(), timeout_mins: options.timeoutMins },
@@ -159,7 +172,97 @@ function startDetached(id, options = {}) {
       STEWARD_TIMEOUT_MINS: options.timeoutMins && options.timeoutMins !== true ? String(options.timeoutMins) : "",
     },
   });
+  updateTicket(id, { run: { pid: child.pid } });
   child.unref();
+  return getTicket(id);
+}
+
+function pidAlive(pid) {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 定向结束进程树：只杀核对过归属的 pid，不做无差别 taskkill
+function killProcessTree(pid) {
+  if (!pid) return false;
+  if (process.platform === "win32") {
+    const result = spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+      windowsHide: true,
+      encoding: "utf8",
+    });
+    if (result.status === 0) return true;
+    const text = `${result.stdout || ""}${result.stderr || ""}`;
+    return /not found|找不到/i.test(text);
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+    return true;
+  } catch {
+    try {
+      process.kill(pid, "SIGKILL");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function cancelTicket(id, { source = "cli" } = {}) {
+  const ticket = getTicket(id);
+  if (!ticket) throw new Error(`工单不存在：${id}`);
+  if (ticket.status === "cancelled") return ticket;
+  if (!OPEN_STATUSES.has(ticket.status)) {
+    throw new Error(`工单 ${id} 已是「${statusLabel(ticket.status)}」，无需取消`);
+  }
+  const now = new Date().toISOString();
+
+  if (ticket.status !== "running") {
+    return updateTicket(id, {
+      status: "cancelled",
+      run: { cancelled_at: now, ended_at: now, cancelled_by: source },
+    });
+  }
+
+  // running：先核对锁文件里的 pid 与工单归属，再做定向进程树结束
+  const lockPath = join(DATA_DIR, "locks", `${ticket.workspace}.lock`);
+  let pid = null;
+  if (existsSync(lockPath)) {
+    let holder = null;
+    try {
+      holder = JSON.parse(readFileSync(lockPath, "utf8"));
+    } catch {
+      // 坏锁忽略，退回 run.pid
+    }
+    if (holder && holder.ticket_id && holder.ticket_id !== id) {
+      throw new Error(`工作区锁属于工单 ${holder.ticket_id}，与 ${id} 不匹配，拒绝结束进程`);
+    }
+    if (holder?.pid) pid = holder.pid;
+  }
+  if (!pid) pid = ticket.run?.pid || null;
+
+  if (!pid || !pidAlive(pid)) {
+    return updateTicket(id, {
+      status: "cancelled",
+      run: {
+        cancelled_at: now,
+        ended_at: now,
+        cancelled_by: source,
+        error: ticket.run?.error || "进程已不存在，状态收口为取消",
+      },
+    });
+  }
+
+  // 先写 cancelled，再杀进程，避免 runner 收尾写回把状态覆盖成 failed
+  updateTicket(id, {
+    status: "cancelled",
+    run: { cancelled_at: now, ended_at: now, cancelled_by: source },
+  });
+  killProcessTree(pid);
   return getTicket(id);
 }
 
@@ -194,7 +297,17 @@ function formatTicket(ticket, { includeResult = false } = {}) {
         typeof ticket.run.cost_usd === "number" ? `  $${ticket.run.cost_usd.toFixed(4)}` : ""
       }`
     );
+    if (ticket.run.pid) lines.push(`进程：pid ${ticket.run.pid}`);
+    if (ticket.run.heartbeat_at) lines.push(`心跳：${ticket.run.heartbeat_at}`);
+    if (ticket.run.queued_at) lines.push(`入队：${ticket.run.queued_at}`);
+    if (ticket.run.cancelled_at) {
+      lines.push(`取消：${ticket.run.cancelled_at}${ticket.run.cancelled_by ? `（${ticket.run.cancelled_by}）` : ""}`);
+    }
+    if (ticket.run.failure_kind) lines.push(`失败类型：${ticket.run.failure_kind}`);
     lines.push(`日志：${ticket.run.log_path || "-"}`);
+    if (Array.isArray(ticket.run.artifacts) && ticket.run.artifacts.length) {
+      lines.push(`产物：${ticket.run.artifacts.join("、")}`);
+    }
     if (ticket.run.notified === false) {
       lines.push(`推送：失败（${ticket.run.notify_error || "未知原因"}）`);
     }
@@ -257,6 +370,7 @@ function printAgents() {
     console.log(`  命令：${agent.command} ${(agent.args || []).join(" ")}`);
     console.log(`  能力：${(agent.capabilities || []).join("、") || "-"}`);
     console.log(`  默认超时：${agent.timeout_mins || 20} 分钟`);
+    if (agent.max_budget_usd) console.log(`  预算上限：$${agent.max_budget_usd}`);
   }
 }
 
@@ -612,11 +726,7 @@ function startServer(port) {
           send(404, { ok: false, error: "工单不存在" });
           return;
         }
-        if (ticket.status === "running") {
-          send(409, { ok: false, error: "执行中的工单暂不能取消" });
-          return;
-        }
-        const updated = updateTicket(ticket.id, { status: "cancelled" });
+        const updated = cancelTicket(ticket.id, { source: "http" });
         send(200, { ok: true, ticket: updated });
         return;
       }
@@ -646,6 +756,7 @@ function printHelp() {
   node steward/steward.mjs run <ticket-id> [--detach] [--parallel] [--timeout 分钟]
   node steward/steward.mjs tickets [--open] [--all] [--status planned] [--limit 20] [--json]
   node steward/steward.mjs show <ticket-id> [--json]
+  node steward/steward.mjs cancel <ticket-id>
   node steward/steward.mjs serve [--port 9820]
 
 示例：
@@ -702,6 +813,19 @@ async function main() {
     case "show":
       cmdShow(positional, flags);
       break;
+
+    case "cancel": {
+      const id = positional[0];
+      if (!id) throw new Error("缺少工单号，例如：cancel T-20261214-123456-ab12");
+      const ticket = cancelTicket(id, { source: "cli" });
+      if (flags.json) {
+        console.log(JSON.stringify({ ok: true, ticket }, null, 2));
+      } else {
+        console.log(formatTicket(ticket));
+        console.log(`\n已取消工单 ${ticket.id}。`);
+      }
+      break;
+    }
 
     case "serve": {
       const port = Number(flags.port) || 9820;

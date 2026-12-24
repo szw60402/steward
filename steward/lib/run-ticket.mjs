@@ -1,10 +1,47 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join, relative } from "node:path";
 import { resolveTimeoutMins, runAgent } from "./executor.mjs";
 import { DATA_DIR, getAgent, getWorkspace, RUNS_DIR } from "./registry.mjs";
 import { getTicket, updateTicket } from "./tickets.mjs";
 
 const LOCKS_DIR = join(DATA_DIR, "locks");
+const HEARTBEAT_MS = 30_000;
+const LOCK_POLL_MS = 5_000;
+const MAX_ARTIFACTS = 20;
+const ARTIFACT_SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  ".venv",
+  "venv",
+  "__pycache__",
+  "dist",
+  "build",
+  "coverage",
+  ".claude",
+  ".steward",
+  ".idea",
+  ".vscode",
+]);
+
+export function detectFailureKind(text) {
+  const value = String(text || "");
+  if (/Exceeded limit on max bytes to request body/i.test(value)) return "context_overflow";
+  return null;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function pidAlive(pid) {
   if (!pid) return false;
@@ -42,12 +79,59 @@ function acquireWorkspaceLock(workspaceId, ticketId, { parallel = false } = {}) 
         try { unlinkSync(lockPath); } catch { /* ignore */ }
         continue;
       }
-      throw new Error(
+      const busy = new Error(
         `工作区 ${workspaceId} 正被工单 ${holder.ticket_id || "?"} 占用；等它结束、换工作区，或加 --parallel 强行并行`
       );
+      busy.code = "WORKSPACE_LOCKED";
+      busy.holder = holder;
+      throw busy;
     }
   }
   throw new Error(`拿不到工作区锁：${workspaceId}`);
+}
+
+// 扫描工作区里本工单开始后新增/修改的文件，失败工单也能告诉用户已经产出了什么
+function collectArtifacts(workspacePath, sinceMs) {
+  const found = [];
+  let visited = 0;
+  const MAX_VISITED = 5000;
+  const MAX_DEPTH = 6;
+
+  function walk(dir, depth) {
+    if (depth > MAX_DEPTH || visited > MAX_VISITED) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (visited++ > MAX_VISITED) return;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (ARTIFACT_SKIP_DIRS.has(entry.name)) continue;
+        walk(full, depth + 1);
+      } else if (entry.isFile()) {
+        let stat;
+        try {
+          stat = statSync(full);
+        } catch {
+          continue;
+        }
+        if (stat.mtimeMs >= sinceMs) {
+          found.push({ path: relative(workspacePath, full).replace(/\\/g, "/"), mtimeMs: stat.mtimeMs });
+        }
+      }
+    }
+  }
+
+  try {
+    if (existsSync(workspacePath)) walk(workspacePath, 0);
+  } catch {
+    // 扫描失败不影响工单落账
+  }
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return found.slice(0, MAX_ARTIFACTS).map((item) => item.path);
 }
 
 export function buildSessionArgs(session) {
@@ -61,6 +145,7 @@ export async function executeTicket(id, options = {}) {
   const ticket = getTicket(id);
   if (!ticket) throw new Error(`工单不存在：${id}`);
   if (ticket.status === "running") throw new Error(`工单 ${id} 正在执行`);
+  if (ticket.status === "cancelled") return ticket;
 
   const workspace = getWorkspace(ticket.workspace);
   if (!workspace) {
@@ -71,14 +156,48 @@ export async function executeTicket(id, options = {}) {
     throw new Error(`工单 ${id} 的 Agent 不存在或未启用：${ticket.agent}`);
   }
 
-  const releaseLock = acquireWorkspaceLock(workspace.id, id, { parallel: Boolean(options.parallel) });
+  // 工作区锁被占用时：后台 runner 传 waitForLock，保持 queued 每 5s 轮询，直到超时或取消
+  let releaseLock = null;
+  const waitStarted = Date.now();
+  const maxWaitMs = resolveTimeoutMins(agent, options.timeoutMins) * 60 * 1000;
+  const pollMs = Number(options.lockPollMs) || LOCK_POLL_MS;
+  while (!releaseLock) {
+    const fresh = getTicket(id);
+    if (!fresh) throw new Error(`工单不存在：${id}`);
+    if (fresh.status === "cancelled") return fresh;
+    try {
+      releaseLock = acquireWorkspaceLock(workspace.id, id, { parallel: Boolean(options.parallel) });
+    } catch (error) {
+      if (!options.waitForLock || error.code !== "WORKSPACE_LOCKED") throw error;
+      if (Date.now() - waitStarted > maxWaitMs) {
+        throw new Error(`等待工作区锁超时（${Math.round(maxWaitMs / 60000)} 分钟）：${error.message}`);
+      }
+      try {
+        updateTicket(id, { run: { heartbeat_at: new Date().toISOString() } });
+      } catch {
+        // 心跳写失败不打断等待
+      }
+      await sleep(pollMs);
+    }
+  }
+
+  const startedAt = new Date().toISOString();
   updateTicket(id, {
     status: "running",
     run: {
-      started_at: new Date().toISOString(),
+      started_at: startedAt,
+      heartbeat_at: startedAt,
       timeout_mins: resolveTimeoutMins(agent, options.timeoutMins),
     },
   });
+  const heartbeat = setInterval(() => {
+    try {
+      updateTicket(id, { run: { heartbeat_at: new Date().toISOString() } });
+    } catch {
+      // 心跳写失败不影响执行
+    }
+  }, HEARTBEAT_MS);
+  if (typeof heartbeat.unref === "function") heartbeat.unref();
 
   try {
     const result = await runAgent({
@@ -90,13 +209,19 @@ export async function executeTicket(id, options = {}) {
       extraArgs: buildSessionArgs(ticket.session),
     });
 
-    const ok = result.exitCode === 0 && !result.timedOut && !result.isError;
-    return updateTicket(id, {
-      status: ok ? "completed" : "failed",
+    const artifacts = collectArtifacts(workspace.path, new Date(startedAt).getTime() - 500);
+    const latest = getTicket(id);
+    const cancelled = latest?.status === "cancelled";
+    const ok = !cancelled && result.exitCode === 0 && !result.timedOut && !result.isError;
+    const failureKind = ok || cancelled
+      ? null
+      : detectFailureKind([result.error, result.resultText, result.outputTail].join("\n"));
+    const patch = {
       session: result.sessionId ? { claude_session_id: result.sessionId } : undefined,
       run: {
         started_at: result.startedAt,
-        ended_at: result.endedAt,
+        ended_at: cancelled ? latest?.run?.ended_at || result.endedAt : result.endedAt,
+        heartbeat_at: new Date().toISOString(),
         exit_code: result.exitCode,
         timed_out: result.timedOut,
         timeout_mins: result.timeoutMins,
@@ -105,9 +230,15 @@ export async function executeTicket(id, options = {}) {
         output_tail: result.outputTail,
         result_text: result.resultText,
         cost_usd: result.costUsd,
+        artifacts,
+        failure_kind: failureKind,
       },
-    });
+    };
+    // 工单已被取消时不要把 cancelled 覆盖成 completed/failed
+    if (!cancelled) patch.status = ok ? "completed" : "failed";
+    return updateTicket(id, patch);
   } finally {
+    clearInterval(heartbeat);
     releaseLock();
   }
 }
