@@ -66,10 +66,17 @@ dispatch → planned（待批准）
 详情：node steward/steward.mjs show T-20261216-232549-d788
 ```
 
-失败时首行是 `【失败】`，正文优先是错误原因，并多一行 `重试：node steward/steward.mjs run <id> --detach`；如果本工单开始后工作区有新增/修改文件，会追加一行 `已产出文件：…`（失败时也能看到产物）；已取消的工单推送首行是 `【已取消】`。
+失败推送分两类（`steward/lib/worker-runner.mjs`）：
 
-- 推送结果会回写工单 `run.notified` / `run.notify_error`；如果没收到微信，先 `show <id>` 看有没有「推送：失败（原因）」
+- **推送微信（用户可行动）**：错误里含「需要用户 / 待补充 / needs_input」、配置或路径缺失（`ENOENT`、找不到工作区/会话、agent 命令不存在）、权限被拒（`EACCES` / `EPERM` / permission denied）等。首行 `【失败】`，正文优先是错误原因，并多一行 `重试：node steward/steward.mjs run <id> --detach`。
+- **不推微信（管家自己看）**：其余失败，如 `context_overflow`、API 400/5xx、超时、无输出、worker 内部错误。此时工单 `run.notified=false`、`run.notify_suppressed=<原因>`（如 `context_overflow` / `timeout` / `no_output` / `worker_error`），并追加一行到 `steward/data/inbox.jsonl`（`time`、`ticket_id`、`status`、`error` 摘要、`artifacts` 若有、`notify_suppressed`）。
+
+如果本工单开始后工作区有新增/修改文件，会追加一行 `已产出文件：…`（失败时也能看到产物）；已取消的工单推送首行是 `【已取消】`。
+
+- 管家收件箱：`node steward/steward.mjs inbox` 列出静默失败事件，`node steward/steward.mjs inbox --clear` 清空；`show <id>` 里静默工单显示「推送：已静默（原因）」
+- 推送结果会回写工单 `run.notified` / `run.notify_error`；如果没收到微信，先 `show <id>` 看有没有「推送：失败（原因）」或「推送：已静默（原因）」
 - 总长度受 `config/notify.json` 的 `max_chars`（默认 700）限制
+- **测试禁推**：设置环境变量 `STEWARD_NO_NOTIFY=1` 时 `notifyUser()` 直接跳过发送（返回 `sent:false, reason:disabled-by-env`）。所有冒烟测试命令都必须带它，严禁给用户微信发测试消息
 - 多条工单同时完成的合并/免打扰留作 notifier 插件扩展位，本期未实现
 
 ## 会话复用

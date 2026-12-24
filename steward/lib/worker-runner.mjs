@@ -5,7 +5,8 @@
 
 import { detectFailureKind, executeTicket } from "./run-ticket.mjs";
 import { getTicket, updateTicket } from "./tickets.mjs";
-import { notifyUser } from "./notify.mjs";
+import { classifyFailure, notifyUser } from "./notify.mjs";
+import { appendInbox } from "./inbox.mjs";
 
 // 微信消息不是 Markdown 渲染器：保留换行和列表让手机上好读，只压掉多余空行
 function formatForWechat(text, max) {
@@ -69,6 +70,36 @@ const artifacts = Array.isArray(ticket?.run?.artifacts) ? ticket.run.artifacts :
 const artifactsLine = artifacts.length
   ? `已产出文件：${artifacts.slice(0, 10).join("、")}${artifacts.length > 10 ? ` 等 ${artifacts.length} 个` : ""}`
   : "";
+
+// 失败先分类：用户不可行动的失败不推微信，只记工单 + 管家收件箱
+if (!ok && !cancelled) {
+  const verdict = classifyFailure(ticket);
+  if (!verdict.push) {
+    const errorSummary = String(
+      ticket?.run?.error || ticket?.run?.result_text || ticket?.run?.output_tail || "无输出"
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300);
+    appendInbox({
+      time: new Date().toISOString(),
+      ticket_id: id,
+      status: ticket?.status || "failed",
+      error: errorSummary,
+      ...(artifacts.length ? { artifacts } : {}),
+      notify_suppressed: verdict.reason,
+    });
+    try {
+      updateTicket(id, {
+        run: { notified: false, notify_suppressed: verdict.reason, notify_error: null },
+      });
+    } catch {
+      // 工单写回失败不影响退出码
+    }
+    process.exit(1);
+  }
+}
+
 const footer = ok
   ? `详情：node steward/steward.mjs show ${id}`
   : cancelled

@@ -162,3 +162,30 @@
 - 沿用整目录锁，未做 worktree 隔离（R5）。
 - 预算统计聚合、context_overflow 自动重试、最小验收信息（R4）未做。
 - cancel 依赖锁文件/`run.pid` 核验，`--parallel` 并行任务无锁时退回用 `run.pid` 定向结束。
+---
+
+## 第 5 轮：失败通知分类 + 测试禁推（`STEWARD_NO_NOTIFY`）
+
+背景：冒烟测试工单 T-20261224-223414-a49b 失败后按原流程给用户微信推了【失败】(无输出)；用户要求这类失败只给管家看。工作区在 `C:\Users\19237\steward`（main dbf9812 之上）。
+
+### 本轮改动
+
+| 文件 | 改动 | 为什么 |
+| --- | --- | --- |
+| `steward/lib/worker-runner.mjs` | 失败先 `classifyFailure()` 分类：用户可行动（需要用户/待补充/needs_input、ENOENT/找不到工作区或会话/命令不存在、权限被拒）照旧推微信；其余（context_overflow、API 400/5xx、超时、无输出、worker 内部错误）不推送，写 `run.notified=false`、`run.notify_suppressed=<原因>` 并追加 `steward/data/inbox.jsonl` | 失败通知默认只进管家账本 |
+| `steward/lib/inbox.mjs` | 新增：`appendInbox` / `readInbox` / `clearInbox`，`DATA_DIR/inbox.jsonl` 一行一个 JSON | 管家收件箱 |
+| `steward/lib/notify.mjs` | `STEWARD_NO_NOTIFY=1` 时直接返回 `{sent:false, reason:"disabled-by-env"}`，不调用 cc-connect | 测试禁推，避免再次误发用户微信 |
+| `steward/steward.mjs` | 新增 `inbox [--clear] [--json]` 子命令；`show` 对静默工单显示「推送：已静默（原因）」；help 补 `inbox` | 管家查看/清空静默失败 |
+| `steward/README.md` | 「微信推送」一节写清失败分类规则、inbox.jsonl 字段、`inbox` 命令、`STEWARD_NO_NOTIFY=1` | 文档与代码对齐 |
+| `docs/steward-迭代日志.md` | 追加本轮记录 | 迭代留痕 |
+
+### 验证
+
+- 全部 `.mjs` 通过 `node --check`。
+- sandbox 冒烟测试全程带 `STEWARD_NO_NOTIFY=1`：假 agent 输出 "worker boom" 失败 → 未调用推送、`run.notified=false`、`run.notify_suppressed=worker_error`、`inbox.jsonl` 新增一条且 `inbox` 可列出、`show` 显示已静默；`inbox --clear` 后文件清空；`notifyUser()` 直接返回 `sent:false reason=disabled-by-env`。
+- 分类逻辑单测：需要用户/ENOENT/权限被拒 → 推；context_overflow/timeout/no_output → 静默。
+
+### 待确认
+
+- 分类基于错误文本正则，若某类错误文案变化可能误判；后续可考虑由 executor 传结构化错误类型。
+- 取消工单仍按原行为推送【已取消】，本轮未改。

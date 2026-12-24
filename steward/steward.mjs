@@ -17,6 +17,7 @@ import {
   validateRunnable,
 } from "./lib/registry.mjs";
 import { routeTask } from "./lib/router.mjs";
+import { clearInbox, readInbox } from "./lib/inbox.mjs";
 import { listSessions, resolveSessionRef } from "./lib/sessions.mjs";
 import {
   OPEN_STATUSES,
@@ -42,7 +43,7 @@ const STATUS_LABELS = {
 function parseArgs(argv) {
   const flags = {};
   const positional = [];
-  const booleanFlags = new Set(["run", "detach", "fork", "parallel", "json", "all", "open", "help"]);
+  const booleanFlags = new Set(["run", "detach", "fork", "parallel", "json", "all", "open", "help", "clear"]);
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -308,7 +309,9 @@ function formatTicket(ticket, { includeResult = false } = {}) {
     if (Array.isArray(ticket.run.artifacts) && ticket.run.artifacts.length) {
       lines.push(`产物：${ticket.run.artifacts.join("、")}`);
     }
-    if (ticket.run.notified === false) {
+    if (ticket.run.notify_suppressed) {
+      lines.push(`推送：已静默（${ticket.run.notify_suppressed}），见 inbox.jsonl`);
+    } else if (ticket.run.notified === false) {
       lines.push(`推送：失败（${ticket.run.notify_error || "未知原因"}）`);
     }
   }
@@ -536,6 +539,34 @@ function cmdTickets(flags) {
   }
 }
 
+function cmdInbox(flags) {
+  if (flags.clear) {
+    const count = clearInbox();
+    console.log(`已清空管家收件箱 inbox.jsonl，共清除 ${count} 条。`);
+    return;
+  }
+  const events = readInbox();
+  if (flags.json) {
+    console.log(JSON.stringify({ events }, null, 2));
+    return;
+  }
+  if (!events.length) {
+    console.log("管家收件箱为空。");
+    return;
+  }
+  for (const event of events) {
+    const when = String(event.time || "").replace("T", " ").slice(0, 19);
+    console.log(
+      `${when}  ${event.ticket_id}  [${event.status || "-"}]  静默原因：${event.notify_suppressed || "-"}`
+    );
+    if (event.error) console.log(`  错误：${truncate(event.error, 200)}`);
+    if (Array.isArray(event.artifacts) && event.artifacts.length) {
+      console.log(`  产物：${event.artifacts.join("、")}`);
+    }
+  }
+  console.log(`\n共 ${events.length} 条。清空：node steward/steward.mjs inbox --clear`);
+}
+
 function cmdShow(positional, flags) {
   const id = positional[0];
   if (!id) throw new Error("缺少工单号，例如：show T-20261214-123456-ab12");
@@ -757,6 +788,7 @@ function printHelp() {
   node steward/steward.mjs tickets [--open] [--all] [--status planned] [--limit 20] [--json]
   node steward/steward.mjs show <ticket-id> [--json]
   node steward/steward.mjs cancel <ticket-id>
+  node steward/steward.mjs inbox [--clear] [--json]   # 管家收件箱：不推微信的静默失败
   node steward/steward.mjs serve [--port 9820]
 
 示例：
@@ -812,6 +844,10 @@ async function main() {
 
     case "show":
       cmdShow(positional, flags);
+      break;
+
+    case "inbox":
+      cmdInbox(flags);
       break;
 
     case "cancel": {

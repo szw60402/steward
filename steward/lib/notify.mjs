@@ -23,7 +23,35 @@ function loadNotifyConfig() {
   };
 }
 
+// 失败通知分类：只有用户能采取行动的错误才推微信，其余只进管家收件箱
+// 例：需要用户补充、配置/路径缺失、会话或命令不存在、权限被拒
+const ACTIONABLE_PATTERNS = [
+  /需要用户|待补充|needs_input/i,
+  /ENOENT|EACCES|EPERM|permission denied|access denied/i,
+  /权限.{0,4}(拒|不足|缺少)/,
+  /工作区.{0,20}(不存在|找不到)|找不到工作区|找不到会话|会话.{0,20}(不存在|找不到)/,
+  /命令不存在|command not found|agent command/i,
+  /(路径|文件|目录)不存在/,
+];
+
+export function classifyFailure(ticket) {
+  const text = [ticket?.run?.error, ticket?.run?.result_text, ticket?.run?.output_tail]
+    .filter(Boolean)
+    .join("\n");
+  if (ACTIONABLE_PATTERNS.some((re) => re.test(text))) {
+    return { push: true, reason: null };
+  }
+  const reason = ticket?.run?.failure_kind
+    || (ticket?.run?.timed_out ? "timeout" : null)
+    || (text.trim() ? "worker_error" : "no_output");
+  return { push: false, reason };
+}
+
 export function notifyUser(message) {
+  // 测试开关：冒烟测试必须带 STEWARD_NO_NOTIFY=1，严禁给用户微信发测试消息
+  if (process.env.STEWARD_NO_NOTIFY === "1") {
+    return { sent: false, reason: "disabled-by-env" };
+  }
   const cfg = loadNotifyConfig();
   if (!cfg.enabled) return { sent: false, reason: "推送已关闭" };
   if (!existsSync(cfg.run_js)) return { sent: false, reason: `cc-connect run.js 不存在：${cfg.run_js}` };
