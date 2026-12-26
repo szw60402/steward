@@ -23,18 +23,27 @@ if (!id) {
   console.error("用法：node worker-runner.mjs <ticket-id>");
   process.exit(2);
 }
+// 本次派发的 attempt（startDetached 写入工单并透传），用于识别已被别的 run 接管的过期 worker
+const expectedAttempt = process.env.STEWARD_ATTEMPT || null;
 
 let ticket = null;
 try {
   const current = getTicket(id);
   if (current && current.status === "cancelled") {
     ticket = current;
+  } else if (
+    expectedAttempt &&
+    (!current || current.status !== "queued" || current.run?.attempt_id !== expectedAttempt)
+  ) {
+    // 工单已被别的 run 跑完/接管/取消：直接退出，不重复执行也不重复推送
+    process.exit(0);
   } else {
     ticket = await executeTicket(id, {
       parallel: process.env.STEWARD_PARALLEL === "1",
       timeoutMins: process.env.STEWARD_TIMEOUT_MINS || undefined,
       // 工作区锁被占用时保持 queued 轮询等待，而不是立刻失败
       waitForLock: true,
+      attemptId: expectedAttempt || undefined,
     });
   }
 } catch (error) {
@@ -42,6 +51,8 @@ try {
     const latest = getTicket(id);
     if (latest && latest.status === "cancelled") {
       ticket = latest;
+    } else if (expectedAttempt && latest && latest.run?.attempt_id !== expectedAttempt) {
+      process.exit(0);
     } else {
       ticket = updateTicket(id, {
         status: "failed",
@@ -55,6 +66,11 @@ try {
   } catch {
     ticket = getTicket(id);
   }
+}
+
+// 拿锁后复核发现工单已归别的 run：不覆盖、不推送
+if (expectedAttempt && ticket && ticket.status !== "cancelled" && ticket.run?.attempt_id !== expectedAttempt) {
+  process.exit(0);
 }
 
 const cancelled = ticket?.status === "cancelled";

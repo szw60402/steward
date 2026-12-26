@@ -110,9 +110,11 @@ GET  /sessions?workspace=wechat-bridge
 GET  /tickets?open=1&limit=20
 GET  /tickets/<id>
 POST /dispatch          { "task": "...", "workspace": "...", "session": "s14", "fork": true, "detach": true, "parent": "T-..." }
-POST /tickets/<id>/run
+POST /tickets/<id>/run      # 202 立刻返回，交给独立后台 worker 执行（不在 serve 进程内跑）
 POST /tickets/<id>/cancel   # 对 running 同样生效：核验锁文件 pid 归属后定向结束进程树
 ```
+
+`/dispatch` 带 `run:true` 与 `/tickets/<id>/run` 都不在 `serve` 进程内执行 agent，而是拉起 detached 的 `worker-runner` 并返回 202；取消时只杀 worker 进程树，不会影响 API 服务。
 
 设置 `STEWARD_TOKEN` 环境变量后，请求需带 `Authorization: Bearer <token>`。
 

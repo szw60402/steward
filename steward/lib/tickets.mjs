@@ -120,6 +120,17 @@ export function getTicket(id) {
   return store.tickets.find((ticket) => ticket.id === id) || null;
 }
 
+// run / session 是嵌套对象：合并而不是整块覆盖，避免后台 runner 写回时丢字段
+function mergeTicket(current, patch) {
+  return {
+    ...current,
+    ...patch,
+    run: patch.run ? { ...(current.run || {}), ...patch.run } : current.run,
+    session: patch.session ? { ...(current.session || {}), ...patch.session } : current.session,
+    updated_at: nowIso(),
+  };
+}
+
 export function updateTicket(id, patch) {
   return withStoreLock(() => {
     const store = loadStore();
@@ -127,15 +138,22 @@ export function updateTicket(id, patch) {
     if (index === -1) {
       throw new Error(`工单不存在：${id}`);
     }
+    const merged = mergeTicket(store.tickets[index], patch);
+    store.tickets[index] = merged;
+    saveStore(store);
+    return merged;
+  });
+}
+
+// 条件更新（CAS）：在同一账本锁内检查条件，不满足返回 null；用于防止同一工单被重复派发
+export function updateTicketIf(id, predicate, patch) {
+  return withStoreLock(() => {
+    const store = loadStore();
+    const index = store.tickets.findIndex((ticket) => ticket.id === id);
+    if (index === -1) return null;
     const current = store.tickets[index];
-    // run / session 是嵌套对象：合并而不是整块覆盖，避免后台 runner 写回时丢字段
-    const merged = {
-      ...current,
-      ...patch,
-      run: patch.run ? { ...(current.run || {}), ...patch.run } : current.run,
-      session: patch.session ? { ...(current.session || {}), ...patch.session } : current.session,
-      updated_at: nowIso(),
-    };
+    if (!predicate(current)) return null;
+    const merged = mergeTicket(current, patch);
     store.tickets[index] = merged;
     saveStore(store);
     return merged;

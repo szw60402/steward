@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,7 @@ import {
   getTicket,
   listTickets,
   updateTicket,
+  updateTicketIf,
 } from "./lib/tickets.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -152,17 +154,31 @@ function planTicket({ task, workspaceId, agentId, sessionRef, fork, parent }) {
 function startDetached(id, options = {}) {
   const ticket = getTicket(id);
   if (!ticket) throw new Error(`工单不存在：${id}`);
-  if (ticket.status === "running") throw new Error(`工单 ${id} 正在执行`);
-  if (ticket.status === "cancelled") throw new Error(`工单 ${id} 已取消`);
+  if (ticket.status === "queued" || ticket.status === "running" || ticket.status === "cancelled") {
+    throw new Error(
+      ticket.status === "cancelled" ? `工单 ${id} 已取消` : `工单 ${id} 正在排队或执行`
+    );
+  }
   const workspace = getWorkspace(ticket.workspace);
   if (!workspace) throw new Error(`工单 ${id} 的 workspace 不存在：${ticket.workspace}`);
   const agent = getAgent(ticket.agent);
   if (!agent) throw new Error(`工单 ${id} 的 Agent 不存在：${ticket.agent}`);
   validateRunnable(workspace, agent);
-  updateTicket(id, {
-    status: "queued",
-    run: { queued_at: new Date().toISOString(), timeout_mins: options.timeoutMins },
-  });
+  // 条件状态迁移（CAS）：账本锁内复核状态，并发 run/dispatch 只有第一个能置 queued
+  const attemptId = randomBytes(4).toString("hex");
+  const queued = updateTicketIf(
+    id,
+    (current) => !["queued", "running", "cancelled"].includes(current.status),
+    {
+      status: "queued",
+      run: { queued_at: new Date().toISOString(), timeout_mins: options.timeoutMins, attempt_id: attemptId },
+    }
+  );
+  if (!queued) {
+    const latest = getTicket(id);
+    if (latest?.status === "cancelled") throw new Error(`工单 ${id} 已取消`);
+    throw new Error(`工单 ${id} 正在排队或执行`);
+  }
   const child = spawn(process.execPath, [RUNNER_PATH, id], {
     detached: true,
     stdio: "ignore",
@@ -171,6 +187,7 @@ function startDetached(id, options = {}) {
       ...process.env,
       STEWARD_PARALLEL: options.parallel ? "1" : "",
       STEWARD_TIMEOUT_MINS: options.timeoutMins && options.timeoutMins !== true ? String(options.timeoutMins) : "",
+      STEWARD_ATTEMPT: attemptId,
     },
   });
   updateTicket(id, { run: { pid: child.pid } });
@@ -701,30 +718,14 @@ function startServer(port) {
           return;
         }
 
-        if (body.detach) {
+        // HTTP 不在 serve 进程内跑 agent：一律交给独立的后台 worker 进程，
+        // 这样 cancel 按锁里 pid 杀进程树时只会杀 worker，不会连 serve 和其他工单一起杀掉
+        if (body.detach || body.run) {
           const queued = startDetached(planned.ticket.id, {
             timeoutMins: body.timeout_mins,
             parallel: Boolean(body.parallel),
           });
           send(202, { ok: true, ticket: queued });
-          return;
-        }
-
-        if (body.run) {
-          void executeTicket(planned.ticket.id, {
-            timeoutMins: body.timeout_mins,
-            parallel: Boolean(body.parallel),
-          }).catch((error) => {
-            try {
-              updateTicket(planned.ticket.id, {
-                status: "failed",
-                run: { error: error.message },
-              });
-            } catch {
-              // 工单写入失败时只能放弃
-            }
-          });
-          send(202, { ok: true, ticket: planned.ticket });
           return;
         }
 
@@ -739,10 +740,12 @@ function startServer(port) {
         parts[2] === "run"
       ) {
         const body = await readJsonBody(req).catch(() => ({}));
-        const ticket = await executeTicket(parts[1], {
+        // 同样不阻塞 HTTP 请求、不在 serve 进程内执行：派给独立后台 worker 并立刻返回 202
+        const queued = startDetached(parts[1], {
           timeoutMins: body.timeout_mins,
+          parallel: Boolean(body.parallel),
         });
-        send(200, { ok: true, ticket });
+        send(202, { ok: true, ticket: queued });
         return;
       }
 

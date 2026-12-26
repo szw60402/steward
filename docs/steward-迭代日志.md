@@ -189,3 +189,31 @@
 
 - 分类基于错误文本正则，若某类错误文案变化可能误判；后续可考虑由 executor 传结构化错误类型。
 - 取消工单仍按原行为推送【已取消】，本轮未改。
+
+---
+
+## 第 6 轮：修第二轮审计两个 P0（B1 serve 进程内执行 / B2 同一工单双跑）
+
+依据 `docs/steward-痛点挖掘-第2轮-20261224.md` 的 B1、B2。
+
+### 本轮改动
+
+| 文件 | 改动 | 为什么 |
+| --- | --- | --- |
+| `steward/steward.mjs` | HTTP `POST /dispatch {run:true}` 与 `POST /tickets/:id/run` 不再在 serve 进程内 `executeTicket`，统一走 `startDetached()` 拉起独立 detached `worker-runner` 并返回 202；`startDetached` 改为账本锁内条件状态迁移（`queued/running/cancelled` 均拒绝），写入 `run.attempt_id` 并透传 `STEWARD_ATTEMPT` | B1：取消按锁里 pid 杀进程树只杀 worker，不再误杀 serve 同进程其它工单；B2：并发 `run/dispatch --detach` 只有一个能置 queued |
+| `steward/lib/tickets.mjs` | 抽出 `mergeTicket()`；新增 `updateTicketIf(id, predicate, patch)` 条件更新（同一 `withStoreLock` 内判断） | B2 CAS 基础 |
+| `steward/lib/run-ticket.mjs` | `executeTicket` 支持 `attemptId`：等锁循环与拿到锁后都重新读账本，已取消 / 状态非 queued / `attempt_id` 不匹配（已被别的 run 跑完或接管）就释放锁直接返回 | B2：等锁结束后不再重复执行同一工单 |
+| `steward/lib/worker-runner.mjs` | 启动时校验 `STEWARD_ATTEMPT` 与工单 `status=queued` + `run.attempt_id`，过期 attempt 直接 exit 0（不执行不推送）；异常兜底与收尾前也复核 attempt | B2 |
+| `docs/steward-痛点挖掘-第2轮-20261224.md`、`steward/README.md`、本文件 | 标注 B1/B2 已修复，HTTP API 说明 202 + 后台 worker | 文档状态同步 |
+
+### 验证
+
+- 全部 `.mjs` 通过 `node --check`。
+- 临时目录（验证后已清理）复制仓库 + 假 agent 跑端到端脚本，30/30 通过：
+  - B1：`serve` 下 `POST /dispatch {run:true}` 188ms 返回 202，执行 pid ≠ serve pid；`POST /tickets/:id/run` 74ms 返回 202 且执行 pid ≠ serve pid；取消 running 工单后 worker 被结束、`/health` 仍 200、另一工作区在跑工单正常 completed；两种入口取消后 serve 进程均存活。
+  - B2：同一工单二次 `run --detach` 报「正在排队或执行」，假 agent 只被调用 1 次；并发两次 `--detach` 仅一个成功（codes=0,1）且只跑 1 次；completed 工单上用旧/错 attempt 启 worker 直接 exit 0 不重复执行；等锁 worker 在工单被别的 run 标完成后醒来放弃执行（0 次调用）、原状态不被覆盖、锁文件已释放。
+
+### 待确认
+
+- 直接前台 `run <id>`（非 detached）仍可对 completed/failed 工单重跑（有意保留的重试路径），`attempt_id` 校验只作用于 detached worker。
+- `--parallel` 前台并发仍不受工作区锁约束，不在本轮范围。

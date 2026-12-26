@@ -142,10 +142,13 @@ export function buildSessionArgs(session) {
 }
 
 export async function executeTicket(id, options = {}) {
+  const attemptId = options.attemptId || null;
   const ticket = getTicket(id);
   if (!ticket) throw new Error(`工单不存在：${id}`);
   if (ticket.status === "running") throw new Error(`工单 ${id} 正在执行`);
   if (ticket.status === "cancelled") return ticket;
+  // 带 attempt 的后台 worker：只有本次派发的 queued 工单才允许执行，过期 attempt 直接放弃
+  if (attemptId && (ticket.status !== "queued" || ticket.run?.attempt_id !== attemptId)) return ticket;
 
   const workspace = getWorkspace(ticket.workspace);
   if (!workspace) {
@@ -165,6 +168,8 @@ export async function executeTicket(id, options = {}) {
     const fresh = getTicket(id);
     if (!fresh) throw new Error(`工单不存在：${id}`);
     if (fresh.status === "cancelled") return fresh;
+    // 等锁期间工单可能已被别的 worker 跑完，或已被重新派发（attempt 变化）
+    if (attemptId && (fresh.status !== "queued" || fresh.run?.attempt_id !== attemptId)) return fresh;
     try {
       releaseLock = acquireWorkspaceLock(workspace.id, id, { parallel: Boolean(options.parallel) });
     } catch (error) {
@@ -179,6 +184,18 @@ export async function executeTicket(id, options = {}) {
       }
       await sleep(pollMs);
     }
+  }
+
+  // 拿到锁后重新读账本复核：已被取消、已被别的 run 跑完/接走，就放弃不重复执行
+  const locked = getTicket(id);
+  if (!locked) {
+    releaseLock();
+    throw new Error(`工单不存在：${id}`);
+  }
+  const staleAttempt = attemptId && (locked.status !== "queued" || locked.run?.attempt_id !== attemptId);
+  if (locked.status === "cancelled" || (staleAttempt || (!attemptId && locked.status === "running"))) {
+    releaseLock();
+    return locked;
   }
 
   const startedAt = new Date().toISOString();
